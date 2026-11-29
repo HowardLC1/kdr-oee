@@ -66,13 +66,15 @@ async def create_session(body: CreateSession, request: Request) -> LiveSnapshot:
     return session.snapshot()
 
 
+# Endpoints that touch an EmulatorSession are `async def` on purpose: they then run on the event loop,
+# the same thread as the emulator task, so seek/play/publish never interleave with a tick.
 @router.get("/sessions/{session_id}")
-def get_snapshot(session_id: str, request: Request) -> LiveSnapshot:
+async def get_snapshot(session_id: str, request: Request) -> LiveSnapshot:
     return _session(request, session_id).snapshot()
 
 
 @router.post("/sessions/{session_id}/control")
-def control(session_id: str, body: Control, request: Request) -> LiveSnapshot:
+async def control(session_id: str, body: Control, request: Request) -> LiveSnapshot:
     session = _session(request, session_id)
     match body.action:
         case "play":
@@ -92,7 +94,7 @@ def control(session_id: str, body: Control, request: Request) -> LiveSnapshot:
 
 
 @router.get("/sessions/{session_id}/forecast")
-def get_forecast(session_id: str, request: Request, restart_at: str | None = None) -> Forecast:
+async def get_forecast(session_id: str, request: Request, restart_at: str | None = None) -> Forecast:
     session = _session(request, session_id)
     restart = parse_shift_time(session, restart_at) if restart_at else None
     return forecast(session.aggregate, session.virtual_now, restart)

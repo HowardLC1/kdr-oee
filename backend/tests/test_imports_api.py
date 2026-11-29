@@ -84,3 +84,14 @@ def test_missing_shift_row_is_rejected(client):
     report = client.post("/api/imports", files=[("files", ("notes.csv", notes.encode(), "text/csv"))]).json()
     assert report["status"] == "rejected"
     assert any("нет сменного задания" in i["message"] for i in report["issues"])
+
+
+def test_oversized_upload_is_rejected_before_reading_everything(client, monkeypatch):
+    from app.api import imports as imports_api
+
+    monkeypatch.setattr(imports_api, "MAX_TOTAL_BYTES", 1000)
+    files = [("files", ("notes.csv", b"a" * 600, "text/csv")), ("files", ("states.csv", b"b" * 600, "text/csv"))]
+    resp = client.post("/api/imports", files=files)
+    assert resp.status_code == 413
+    ok = client.post("/api/imports", params={"dry_run": True}, files=[("files", ("notes.csv", b"x" * 900, "text/csv"))])
+    assert ok.status_code == 200  # within budget: parsed (and rejected as data), not refused by size

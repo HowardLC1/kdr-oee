@@ -65,12 +65,13 @@ async def upload(
     if len(files) > MAX_FILES:
         raise HTTPException(413, f"Слишком много файлов: {len(files)} > {MAX_FILES}")
     payload: list[tuple[str, bytes]] = []
-    total = 0
+    remaining = MAX_TOTAL_BYTES
     for f in files:
-        raw = await f.read()
-        total += len(raw)
-        if total > MAX_TOTAL_BYTES:
+        # Read at most the remaining budget + 1 byte: an oversized upload is rejected without loading it whole.
+        raw = await f.read(remaining + 1)
+        if len(raw) > remaining:
             raise HTTPException(413, "Суммарный размер файлов больше 25 МБ")
+        remaining -= len(raw)
         payload.append((f.filename or "без имени.csv", raw))
     ds, issues = read_files(payload)
     source = "upload: " + ", ".join(name for name, _ in payload)

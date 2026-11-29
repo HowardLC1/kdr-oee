@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import type { EChartsOption } from "echarts";
 import type { Forecast, ForecastPoint } from "../../api/types";
 import { hhmm, int, num1 } from "../../format";
@@ -20,13 +20,13 @@ export function ForecastPanel({ forecast, restartAt, onRestartChange }: {
   }, [curve, restartAt]);
   const point: ForecastPoint | undefined = curve[idx];
 
-  // Remember the previous choice so moving 14:10 → 14:20 shows "−40".
+  // Remember the previous *user* choice so moving 14:10 → 14:20 shows "−40". Tracked in the slider
+  // handler, not in an effect: during playback the default point slides with time and must not create a delta.
   const [previous, setPrevious] = useState<string | null>(null);
-  const last = useRef<string | undefined>(point?.restart_at);
-  useEffect(() => {
-    if (point && last.current && point.restart_at !== last.current) setPrevious(last.current);
-    last.current = point?.restart_at;
-  }, [point]);
+  const choose = (next: string) => {
+    if (point && next !== point.restart_at) setPrevious(point.restart_at);
+    onRestartChange(next);
+  };
   const prevPoint = previous ? curve.find((p) => p.restart_at === previous) ?? null : null;
 
   if (!point) return null;
@@ -104,7 +104,7 @@ export function ForecastPanel({ forecast, restartAt, onRestartChange }: {
       <label className="field">
         Предполагаемое время пуска: <b>{hhmm(point.restart_at)}</b>
         <input type="range" min={0} max={curve.length - 1} step={1} value={idx}
-               onChange={(e) => onRestartChange(curve[Number(e.target.value)].restart_at)}
+               onChange={(e) => choose(curve[Number(e.target.value)].restart_at)}
                aria-label="Время пуска" data-tour="restart-slider" />
       </label>
       <div className="forecast-figures">

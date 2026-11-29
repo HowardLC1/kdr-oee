@@ -67,6 +67,11 @@ test("конфликт причин S04 и неполная смена S10", asy
 test("1:05 — живая смена: переход к 14:05, сдвиг пуска 14:10 → 14:20 = −40", async ({ page }) => {
   await page.goto("/live");
   await expect(page.getByText("SSE: поток подключён")).toBeVisible();
+  // While playing, the default restart point slides with time — no "Δ к пуску" may appear without user input.
+  await page.getByRole("button", { name: "120×" }).click();
+  await page.getByRole("button", { name: /Пуск/ }).click();
+  await expect(page.locator(".live-clock__time")).not.toHaveText(/^08:0[0-2]/, { timeout: 5_000 });
+  await expect(page.locator('[data-tour="forecast"]')).not.toContainText("к пуску в");
   await page.getByRole("button", { name: /Перейти к 14:05/ }).click();
   await expect(page.locator(".live-clock__time")).toHaveText("14:05:00");
   await expect(page.locator('[data-tour="live-controls"]')).toContainText("Остановка с 14:00");

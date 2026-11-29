@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     database_url: str = f"sqlite:///{(BACKEND_DIR / 'data' / 'oee.db').as_posix()}"
     data_dirs: list[Path] = [DATA_ROOT / "basic" / "S01", DATA_ROOT / "advanced"]
     auto_import: bool = True
+    # Built frontend served by FastAPI itself (hosting as one service); absent in dev → Vite serves it.
+    static_dir: Path = REPO_DIR / "frontend" / "dist"
     cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
 
     # LLM (OpenAI-compatible). Without a key the rule-based provider is used.

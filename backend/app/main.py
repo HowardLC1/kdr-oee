@@ -6,10 +6,12 @@ from __future__ import annotations
 
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import httpx
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from sqlalchemy import func, select
 
 from app.ai.service import AIService
@@ -73,4 +75,27 @@ def create_app(settings: Settings | None = None, ai_transport: httpx.BaseTranspo
     app.include_router(pilot.router)
     app.include_router(imports.router)
     app.include_router(coverage.router)
+    _mount_frontend(app, settings.static_dir)
     return app
+
+
+def _mount_frontend(app: FastAPI, dist: Path) -> None:
+    """Serve the built React app (frontend/dist) from the same origin — one service for hosting.
+
+    Registered after the API routers, so /api/* keeps priority; unknown /api paths stay 404,
+    any other path falls back to index.html for client-side routes like /shift/TPA-01/S01.
+    """
+    index = dist / "index.html"
+    if not index.is_file():
+        log.info("frontend build not found at %s — API only (use Vite dev server)", dist)
+        return
+    root = dist.resolve()
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    def spa(full_path: str) -> FileResponse:
+        if full_path == "api" or full_path.startswith("api/"):
+            raise HTTPException(status_code=404, detail="Not Found")
+        candidate = (root / full_path).resolve()
+        if full_path and candidate.is_file() and candidate.is_relative_to(root):
+            return FileResponse(candidate)
+        return FileResponse(index)

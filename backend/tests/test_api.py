@@ -57,3 +57,22 @@ def test_pilot_metrics_baseline_and_acceptance(client):
     client.put("/api/shifts/TPA-01/S01/stops/S01-D2/decision", json={"action": "correct", "category": "иное"})
     ai = client.get("/api/pilot/metrics").json()["ai"]
     assert (ai["decisions_total"], ai["decisions_accepted"], ai["acceptance_rate"]) == (2, 1, 0.5)
+
+
+def test_built_frontend_is_served_with_spa_fallback(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from app.config import Settings
+    from app.main import create_app
+
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "index.html").write_text("<!doctype html><div id=root></div>", encoding="utf-8")
+    (tmp_path / "assets" / "app.js").write_text("console.info(1)", encoding="utf-8")
+    settings = Settings(database_url="sqlite://", auto_import=False, llm_api_key=None, static_dir=tmp_path)
+    with TestClient(create_app(settings)) as c:
+        assert "id=root" in c.get("/").text
+        assert "id=root" in c.get("/shift/TPA-01/S01").text  # client-side route → index.html
+        assert c.get("/assets/app.js").text == "console.info(1)"
+        assert c.get("/api/health").json()["status"] == "ok"
+        assert c.get("/api/does-not-exist").status_code == 404
+        assert "id=root" in c.get("/../../backend/.env").text  # no path escape: falls back to index

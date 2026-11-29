@@ -1,0 +1,14 @@
+.git
+.idea
+.claude
+**/__pycache__
+**/.pytest_cache
+backend/.venv
+backend/data
+**/.env
+**/*.env
+!.env.example
+frontend/node_modules
+frontend/dist
+frontend/e2e-report
+frontend/e2e-results

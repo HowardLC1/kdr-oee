@@ -1,0 +1,47 @@
+"""Registry of live emulator sessions (in-memory, per server process)."""
+from __future__ import annotations
+
+import uuid
+from collections import OrderedDict
+
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.domain.records import ShiftKey
+from app.engine.ordering import dataset_to_events
+from app.live.emulator import EmulatorSession
+from app.services import dataset_repo
+
+MAX_SESSIONS = 16
+
+
+class LiveManager:
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._session_factory = session_factory
+        self._sessions: OrderedDict[str, EmulatorSession] = OrderedDict()
+
+    async def create(self, key: ShiftKey, speed: float) -> EmulatorSession | None:
+        with self._session_factory() as db:
+            ds = dataset_repo.load_dataset(db, [key])
+        if not ds.shifts:
+            return None
+        session = EmulatorSession(uuid.uuid4().hex[:12], ds.shifts[0], dataset_to_events(ds), speed)
+        while len(self._sessions) >= MAX_SESSIONS:
+            _, oldest = self._sessions.popitem(last=False)
+            await oldest.stop()
+        self._sessions[session.id] = session
+        session.start()
+        return session
+
+    def get(self, session_id: str) -> EmulatorSession | None:
+        return self._sessions.get(session_id)
+
+    async def delete(self, session_id: str) -> bool:
+        session = self._sessions.pop(session_id, None)
+        if session is None:
+            return False
+        await session.stop()
+        return True
+
+    async def shutdown(self) -> None:
+        for session_id in list(self._sessions):
+            await self.delete(session_id)

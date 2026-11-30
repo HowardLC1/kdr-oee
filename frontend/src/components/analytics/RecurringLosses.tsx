@@ -1,3 +1,4 @@
+import { useCan } from "../../auth/access";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -25,6 +26,7 @@ export function RecurringLosses() {
   if (query.isError || !query.data) return <p className="error">{(query.error as Error)?.message}</p>;
   const m = query.data.machines.find((x) => x.machine_id === machine) ?? query.data.machines[0];
 
+  if (!m) return <p className="muted">Нет данных о сменах.</p>;
   return (
     <div className="stack">
       <div className="toolbar">
@@ -75,6 +77,7 @@ function ClusterCard({ cluster: c, stopMinutes, defaultOpen, improvements }: {
   improvements: Improvement[];
 }) {
   const qc = useQueryClient();
+  const canImprove = useCan("losses:improve");
   const [open, setOpen] = useState(defaultOpen);
   const [category, setCategory] = useState<StopCategory>(dominantCategory(c));
   const [comment, setComment] = useState(shortLabel(c.label));
@@ -181,9 +184,9 @@ function ClusterCard({ cluster: c, stopMinutes, defaultOpen, improvements }: {
         <button type="submit" className="btn btn--primary" disabled={confirm.isPending || !comment.trim()}>
           {confirm.isPending ? "Сохраняем…" : "Подтвердить"}
         </button>
-        <button type="button" className="btn" onClick={() => setShowPdca(!showPdca)} data-tour="pdca">
+        {canImprove && <button type="button" className="btn" onClick={() => setShowPdca(!showPdca)} data-tour="pdca">
           Проверить улучшение
-        </button>
+        </button>}
       </form>
       )}
       {confirm.error && <p className="error">{(confirm.error as Error).message}</p>}
@@ -215,6 +218,14 @@ function ClusterCard({ cluster: c, stopMinutes, defaultOpen, improvements }: {
             <li key={i.id}>
               ✓ Мера: «{i.action}» · проверить через {i.review_after_shifts} смен · база {num1(i.baseline_minutes)} мин
               / {i.baseline_episodes} эпизода · {i.owner}
+              {i.comparison && <p>
+                Сопоставимых смен после меры {i.comparison.observed_after} из {i.comparison.target_shifts}.
+                {i.comparison.before && i.comparison.after && <>
+                  {" "}Простой за смену {num1(i.comparison.before.minutes_per_shift)} → {num1(i.comparison.after.minutes_per_shift)} мин,
+                  эпизоды {num1(i.comparison.before.episodes_per_shift)} → {num1(i.comparison.after.episodes_per_shift)},
+                  качество {pct(i.comparison.before.quality)} → {pct(i.comparison.after.quality)}.
+                </>}
+              </p>}
             </li>
           ))}
         </ul>

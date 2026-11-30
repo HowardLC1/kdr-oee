@@ -27,6 +27,8 @@ from app.ingest.csv_reader import ParseIssue, read_folder
 from app.ingest.validate import check_consistency, check_duplicates
 from app.services import dataset_repo
 
+from app.services.workflow import audit
+
 log = logging.getLogger(__name__)
 
 
@@ -82,6 +84,7 @@ class ImportService:
 
     def import_dataset(
         self, ds: Dataset, source: str, parse_issues: list[ParseIssue] | None = None, dry_run: bool = False,
+        actor: str | None = None,
     ) -> ImportReport:
         issues = list(parse_issues or []) + check_duplicates(ds)
         keys = ds.keys()
@@ -159,6 +162,9 @@ class ImportService:
                 },
             )
             session.add(batch)
+            session.flush()
+            if actor:
+                audit(session, actor, "import.commit", str(batch.id), {"source": source, "shifts": report.shifts})
             session.commit()
             report.batch_id = batch.id
         except Exception:
@@ -170,11 +176,11 @@ class ImportService:
         log.info("import %s: %s shifts, %s", source, len(keys), report.rows)
         return report
 
-    def import_folders(self, folders: list[Path]) -> ImportReport:
+    def import_folders(self, folders: list[Path], *, actor: str | None = None) -> ImportReport:
         combined = Dataset()
         issues: list[ParseIssue] = []
         for folder in folders:
             ds, folder_issues = read_folder(folder)
             combined = combined.concat(ds)
             issues += folder_issues
-        return self.import_dataset(combined, source=";".join(str(f) for f in folders), parse_issues=issues)
+        return self.import_dataset(combined, source=";".join(str(f) for f in folders), parse_issues=issues, actor=actor)

@@ -1,10 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiGet, apiSend } from "../../api/client";
+import { Link } from "react-router-dom";
+import { useCan } from "../../auth/access";
 import type { LiveSnapshot, MaterialRequest } from "../../api/types";
 import { hhmm, num1 } from "../../format";
 
 const STATUS_RU: Record<MaterialRequest["status"], string> = {
-  requested: "Заявка отправлена",
+  requested: "Заявка отправлена · ожидает ответа склада",
   confirmed: "Склад подтвердил время подачи",
   delivered: "Гранула доставлена",
   cancelled: "Отменена",
@@ -18,12 +20,14 @@ export function MaterialRequestCard({ snapshot, restartAt, onExpectedChange }: {
 }) {
   const { machine_id, shift_id } = snapshot.key;
   const qc = useQueryClient();
+  const canRequest = useCan("materials:create");
   const key = ["material-requests", machine_id, shift_id];
   const list = useQuery({
     queryKey: key,
+    refetchInterval: 5_000,
     queryFn: () => apiGet<MaterialRequest[]>(`/api/material-requests?machine_id=${machine_id}&shift_id=${shift_id}`),
   });
-  const refresh = () => qc.invalidateQueries({ queryKey: key });
+  const refresh = () => qc.invalidateQueries({ queryKey: ["material-requests"] });
   const openStop = snapshot.stops.find((s) => s.is_open);
 
   const create = useMutation({
@@ -38,27 +42,24 @@ export function MaterialRequestCard({ snapshot, restartAt, onExpectedChange }: {
       }),
     onSuccess: refresh,
   });
-  const patch = useMutation({
-    mutationFn: ({ id, body }: { id: number; body: object }) =>
-      apiSend<MaterialRequest>("PATCH", `/api/material-requests/${id}`, body),
-    onSuccess: refresh,
-  });
-
-  const active = list.data?.find((r) => r.status !== "cancelled");
+  const active = list.data?.find(r => r.state_record_id === openStop?.record_id && r.status !== "cancelled")
+    ?? list.data?.find(r => ["requested", "confirmed"].includes(r.status));
   return (
     <section className="panel" data-tour="material-request">
       <h3>Заявка на гранулу складу</h3>
-      {!active && (
+      {!active && canRequest && (
         <>
           <p className="muted small">
             Мастер отправляет запрос складу, кладовщик указывает время подачи — прогноз выпуска пересчитывается.
           </p>
-          <button type="button" className="btn btn--primary" disabled={create.isPending}
+          <button type="button" className="btn btn--primary" disabled={create.isPending || list.isPending}
                   onClick={() => create.mutate()}>
             Создать заявку{restartAt ? ` (подача к ${hhmm(restartAt)})` : ""}
           </button>
         </>
       )}
+      {!active && !canRequest && <p className="muted">Открытой заявки нет.</p>}
+      {list.error && <p className="error">{list.error.message}</p>}
       {active && (
         <div>
           <div className="callout">
@@ -72,14 +73,6 @@ export function MaterialRequestCard({ snapshot, restartAt, onExpectedChange }: {
           </div>
           {active.status !== "delivered" && (
             <div className="actions">
-              <button type="button" className="btn" disabled={!restartAt || patch.isPending}
-                      onClick={() => restartAt && patch.mutate({ id: active.id, body: { expected_at: restartAt } })}>
-                Склад: подача к {hhmm(restartAt)}
-              </button>
-              <button type="button" className="btn" disabled={patch.isPending}
-                      onClick={() => patch.mutate({ id: active.id, body: { delivered_at: snapshot.virtual_now } })}>
-                Склад: доставлено ({hhmm(snapshot.virtual_now)})
-              </button>
               {active.expected_at && active.expected_at !== restartAt && (
                 <button type="button" className="btn btn--ghost" onClick={() => onExpectedChange(active.expected_at!)}>
                   Показать прогноз для {hhmm(active.expected_at)}
@@ -89,7 +82,8 @@ export function MaterialRequestCard({ snapshot, restartAt, onExpectedChange }: {
           )}
         </div>
       )}
-      {(create.error || patch.error) && <p className="error">{((create.error ?? patch.error) as Error).message}</p>}
+      {create.error && <p className="error">{create.error.message}</p>}
+      <Link className="small" to="/warehouse">Открыть заявки склада →</Link>
     </section>
   );
 }

@@ -42,12 +42,12 @@ export function useTimeline(m: string, s: string) {
   return useQuery({ queryKey: queryKeys.timeline(m, s), queryFn: () => apiGet<Timeline>(`${base(m, s)}/timeline`) });
 }
 
-export function useCycles(m: string, s: string) {
-  return useQuery({ queryKey: queryKeys.cycles(m, s), queryFn: () => apiGet<CyclesView>(`${base(m, s)}/cycles`) });
+export function useCycles(m: string, s: string, enabled = true) {
+  return useQuery({ enabled, queryKey: queryKeys.cycles(m, s), queryFn: () => apiGet<CyclesView>(`${base(m, s)}/cycles`) });
 }
 
-export function useReview(m: string, s: string) {
-  return useQuery({ queryKey: queryKeys.review(m, s), queryFn: () => apiGet<ShiftReview>(`${base(m, s)}/review`) });
+export function useReview(m: string, s: string, enabled = true) {
+  return useQuery({ enabled, queryKey: queryKeys.review(m, s), queryFn: () => apiGet<ShiftReview>(`${base(m, s)}/review`) });
 }
 
 export function useDecision(m: string, s: string) {

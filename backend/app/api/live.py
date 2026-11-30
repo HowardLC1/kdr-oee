@@ -2,19 +2,23 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, time
+from time import monotonic
+from datetime import datetime, time, timedelta
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from app.domain.forecast import Forecast, forecast
+from app.domain.forecast import Forecast
 from app.domain.records import ShiftKey
 from app.live.emulator import MAX_SPEED, MIN_SPEED, EmulatorSession, LiveSnapshot
 from app.live.manager import LiveManager
 
-router = APIRouter(prefix="/api/live", tags=["live"])
+from app.auth.policy import Permission as P
+from app.auth.security import COOKIE, current_user, require, session_key
+
+router = APIRouter(prefix="/api/live", tags=["live"], dependencies=[Depends(require(P.LIVE))])
 HEARTBEAT_S = 15
 
 
@@ -29,14 +33,19 @@ class Control(BaseModel):
     action: Literal["play", "pause", "seek", "speed"]
     t: str | None = Field(default=None, description="HH:MM[:SS] (shift-local) or ISO timestamp")
     speed: float | None = Field(default=None, ge=MIN_SPEED, le=MAX_SPEED)
+    pause_on_seek: bool = False
 
 
 def _manager(request: Request) -> LiveManager:
     return request.app.state.live
 
 
+def _owner(request: Request) -> str:
+    return session_key(request.cookies[COOKIE])
+
+
 def _session(request: Request, session_id: str) -> EmulatorSession:
-    session = _manager(request).get(session_id)
+    session = _manager(request).get(session_id, _owner(request))
     if session is None:
         raise HTTPException(404, "Сессия эмулятора не найдена")
     return session
@@ -47,7 +56,10 @@ def parse_shift_time(session: EmulatorSession, value: str) -> datetime:
     try:
         if len(value) <= 8:
             t = time.fromisoformat(value)
-            return session.shift.start.replace(hour=t.hour, minute=t.minute, second=t.second, microsecond=0)
+            candidate = session.shift.start.replace(hour=t.hour, minute=t.minute, second=t.second, microsecond=t.microsecond)
+            if candidate < session.shift.start and candidate + timedelta(days=1) <= session.shift.end:
+                candidate += timedelta(days=1)
+            return candidate
         dt = datetime.fromisoformat(value)
         if dt.tzinfo is None:
             raise ValueError("naive")
@@ -58,7 +70,7 @@ def parse_shift_time(session: EmulatorSession, value: str) -> datetime:
 
 @router.post("/sessions")
 async def create_session(body: CreateSession, request: Request) -> LiveSnapshot:
-    session = await _manager(request).create(ShiftKey(body.machine_id, body.shift_id), body.speed)
+    session = await _manager(request).create(ShiftKey(body.machine_id, body.shift_id), body.speed, _owner(request))
     if session is None:
         raise HTTPException(404, f"Смена {body.machine_id}/{body.shift_id} не найдена")
     if body.autoplay:
@@ -84,7 +96,10 @@ async def control(session_id: str, body: Control, request: Request) -> LiveSnaps
         case "seek":
             if not body.t:
                 raise HTTPException(422, "Для перехода нужно время t")
-            session.seek(parse_shift_time(session, body.t))
+            at = parse_shift_time(session, body.t)
+            if body.pause_on_seek:
+                session.pause()
+            session.seek(at)
         case "speed":
             if body.speed is None:
                 raise HTTPException(422, "Нужна скорость")
@@ -97,13 +112,13 @@ async def control(session_id: str, body: Control, request: Request) -> LiveSnaps
 async def get_forecast(session_id: str, request: Request, restart_at: str | None = None) -> Forecast:
     session = _session(request, session_id)
     restart = parse_shift_time(session, restart_at) if restart_at else None
-    return forecast(session.aggregate, session.virtual_now, restart)
+    return session.forecast(restart)
 
 
 @router.delete("/sessions/{session_id}")
 async def delete_session(session_id: str, request: Request) -> dict:
-    if not await _manager(request).delete(session_id):
-        raise HTTPException(404, "Сессия эмулятора не найдена")
+    _session(request, session_id)
+    await _manager(request).delete(session_id)
     return {"deleted": session_id}
 
 
@@ -115,8 +130,17 @@ async def stream(session_id: str, request: Request) -> StreamingResponse:
 
     async def events():
         try:
+            next_auth_check = monotonic() + HEARTBEAT_S
             yield f"event: snapshot\ndata: {session.payload()}\n\n"
-            while not await request.is_disconnected():
+            while _manager(request).get(session_id, _owner(request)) and not await request.is_disconnected():
+                if monotonic() >= next_auth_check:
+                    try:
+                        user = await asyncio.to_thread(current_user, request)
+                    except HTTPException:
+                        return
+                    if P.LIVE not in user.permissions:
+                        return
+                    next_auth_check = monotonic() + HEARTBEAT_S
                 try:
                     data = await asyncio.wait_for(queue.get(), timeout=HEARTBEAT_S)
                 except TimeoutError:

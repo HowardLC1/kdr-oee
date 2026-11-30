@@ -3,13 +3,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from statistics import mean
 
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.analytics.compare import Comparison, compare
-from app.analytics.notes_cluster import TextItem, cluster_texts
+from app.analytics.notes_cluster import THRESHOLD, TextItem, cluster_texts, similarity
 from app.analytics.plan import DayPlan, ProductTargetCheck, plan_by_day, target_checks
 from app.analytics.repairs import cluster_repairs, is_repair_signal
 from app.domain.oee import OEEResult, Ratios
@@ -17,8 +18,10 @@ from app.db.models import AuditLogRow
 from app.domain.categories import StopCategory
 from app.domain.oee import compute_oee
 from app.domain.records import ShiftKey
+from app.domain.matcher import match_stops
 from app.engine.engine import EventEngine
 from app.services import shift_service
+from app.services.workflow import WorkflowError
 from app.services.review_service import CLARIFY_BUCKET, UNREVIEWED_BUCKET, DecisionRequest, ReviewService
 
 
@@ -91,6 +94,22 @@ class ImprovementIn(BaseModel):
 
 
 @dataclass(frozen=True, slots=True)
+class ImprovementMetrics:
+    shifts: int
+    minutes_per_shift: float
+    episodes_per_shift: float
+    quality: float
+
+
+@dataclass(frozen=True, slots=True)
+class ImprovementComparison:
+    target_shifts: int
+    observed_after: int
+    before: ImprovementMetrics | None
+    after: ImprovementMetrics | None
+
+
+@dataclass(frozen=True, slots=True)
 class Improvement:
     id: int
     created_at: datetime
@@ -102,6 +121,7 @@ class Improvement:
     review_after_shifts: int
     baseline_minutes: float | None
     baseline_episodes: int | None
+    comparison: ImprovementComparison | None = None
 
 
 class AnalyticsService:
@@ -187,12 +207,15 @@ class AnalyticsService:
         cluster = self.find_cluster(session, cluster_id)
         if cluster is None:
             return None
+        if any(e.status == "needs_clarification" for e in cluster.episodes):
+            raise WorkflowError(409, "Сначала разберите спорные остановки по отдельности")
         engine = shift_service.load_aggregates(session)
         for e in cluster.episodes:
             agg = engine.get(ShiftKey(e.machine_id, e.shift_id))
-            self.review.decide(session, agg, e.stop_record_id, DecisionRequest(
+            self.review.record_decision(session, agg, e.stop_record_id, DecisionRequest(
                 action="correct", category=body.category, comment=body.comment, actor=body.actor,
             ))
+        session.commit()
         return self.find_cluster(session, cluster_id)
 
     def plan(self, session: Session) -> PlanReport:
@@ -203,29 +226,80 @@ class AnalyticsService:
 
 # ---------- improvements (PDCA «Проверить улучшение»), stored in audit_log ----------
 
-def create_improvement(session: Session, body: ImprovementIn) -> Improvement:
+def _shift_signature(agg) -> list[str | float | int]:
+    shift = agg.shift
+    return [shift.product, shift.active_cavities, shift.ideal_cycle_s, shift.planned_seconds]
+
+
+def _improvement_metrics(aggs, label: str) -> ImprovementMetrics | None:
+    if not aggs:
+        return None
+    shifts = []
+    for agg in aggs:
+        similar = [stop for stop in match_stops(agg) if any(similarity(note.comment, label) >= THRESHOLD
+                                                            for note in stop.notes)]
+        shifts.append((len(similar), sum(stop.duration_s / 60 for stop in similar), compute_oee(agg).ratios.quality))
+    return ImprovementMetrics(len(shifts), mean(row[1] for row in shifts),
+                              mean(row[0] for row in shifts), mean(row[2] for row in shifts))
+
+
+def _machine_aggregates(session: Session, machine_id: str):
+    engine = shift_service.load_aggregates(session)
+    return sorted((engine.get(key) for key in engine.keys() if key.machine_id == machine_id),
+                  key=lambda agg: agg.shift.start)
+
+
+def _comparable(aggs, signature: list, label: str, boundary: datetime, limit: int) -> ImprovementComparison:
+    eligible = []
+    for agg in aggs:
+        if _shift_signature(agg) == signature:
+            result = compute_oee(agg)
+            if result.is_final and not result.coverage.preliminary and result.ratios.quality is not None:
+                eligible.append(agg)
+    past = [agg for agg in eligible if agg.shift.start <= boundary][-limit:]
+    future = [agg for agg in eligible if agg.shift.start > boundary][:limit]
+    return ImprovementComparison(limit, len(future), _improvement_metrics(past, label),
+                                 _improvement_metrics(future, label) if len(future) == limit else None)
+
+
+def create_improvement(session: Session, body: ImprovementIn, actor: str | None = None) -> Improvement:
+    aggs = _machine_aggregates(session, body.machine_id)
+    payload = body.model_dump()
+    if aggs:
+        reference = aggs[-1].shift.start
+        payload.update(reference=reference.isoformat(), signature=_shift_signature(aggs[-1]))
     row = AuditLogRow(
-        ts=datetime.now(timezone.utc), actor=body.owner, action="improvement.create", entity="improvement",
-        entity_key=f"{body.machine_id}/{body.cluster_id}", before=None, after=body.model_dump(),
+        ts=datetime.now(timezone.utc), actor=actor or body.owner, action="improvement.create", entity="improvement",
+        entity_key=f"{body.machine_id}/{body.cluster_id}", before=None, after=payload,
     )
     session.add(row)
     session.commit()
-    return _improvement(row)
+    return _improvement(row, aggs)
 
 
 def list_improvements(session: Session, machine_id: str | None = None) -> list[Improvement]:
     stmt = select(AuditLogRow).where(AuditLogRow.entity == "improvement").order_by(AuditLogRow.id.desc())
-    items = [_improvement(r) for r in session.scalars(stmt)]
-    return [i for i in items if machine_id is None or i.machine_id == machine_id]
+    histories = {}
+    items = []
+    for row in session.scalars(stmt):
+        machine = (row.after or {}).get("machine_id", "")
+        if machine_id and machine != machine_id:
+            continue
+        if machine not in histories:
+            histories[machine] = _machine_aggregates(session, machine)
+        items.append(_improvement(row, histories[machine]))
+    return items
 
 
-def _improvement(row: AuditLogRow) -> Improvement:
+def _improvement(row: AuditLogRow, aggs) -> Improvement:
     a = row.after or {}
+    comparison = _comparable(aggs, a["signature"], a["label"], datetime.fromisoformat(a["reference"]),
+                             a["review_after_shifts"]) if "reference" in a else None
     return Improvement(
         id=row.id, created_at=row.ts, machine_id=a.get("machine_id", ""), cluster_id=a.get("cluster_id", ""),
         label=a.get("label", ""), action=a.get("action", ""), owner=a.get("owner", ""),
         review_after_shifts=a.get("review_after_shifts", 0), baseline_minutes=a.get("baseline_minutes"),
-        baseline_episodes=a.get("baseline_episodes"),
+        baseline_episodes=a.get("baseline_episodes"), comparison=comparison,
     )
 
 

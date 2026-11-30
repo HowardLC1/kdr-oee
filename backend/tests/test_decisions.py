@@ -12,7 +12,7 @@ def _buckets(review: dict) -> dict[str, float]:
 
 def test_initial_review_s01(client):
     review = client.get(f"{S01}/review").json()
-    assert review["ai_provider"] == "rules"
+    assert review["ai_provider"] == "local"
     d0, d2 = review["stops"]
     assert d0["stop"]["record_id"] == "S01-D0" and d0["stop"]["duration_s"] == 1800
     assert d0["status"] == "ai_proposal" and d0["effective_category"] == "поломка"
@@ -96,6 +96,6 @@ def test_audit_trail(client):
 
 def test_analyze_and_warmup(client):
     res = client.post(f"{S01}/stops/S01-D0/analyze").json()
-    assert res["analysis"]["provider"] == "rules"
+    assert res["analysis"]["provider"] == "local"
     warm = client.post("/api/ai/warmup").json()
-    assert warm["analyzed"] == 20 and warm["by_provider"] == {"rules": 20}
+    assert warm["analyzed"] == 20 and warm["by_provider"] == {"local": 20}

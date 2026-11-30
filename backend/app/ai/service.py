@@ -1,4 +1,4 @@
-"""AIService: cache → LLM (if configured) → rule-based fallback, plus guardrails."""
+"""AIService: cache → LLM (if configured) → offline text model, plus guardrails."""
 from __future__ import annotations
 
 import logging
@@ -9,7 +9,7 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.ai import rules
+from app.ai import local_model, rules
 from app.ai.llm import LLMError, OpenAICompatProvider
 from app.ai.schema import PROMPT_VERSION, AnalysisResult, StopClassification, StopContext
 from app.config import Settings
@@ -17,7 +17,7 @@ from app.db.models import AIAnalysisRow
 
 log = logging.getLogger(__name__)
 
-RULES_MODEL = "rules-v2"
+LOCAL_MODEL = "char-ngram-nb-v1"
 
 
 class AIService:
@@ -35,21 +35,22 @@ class AIService:
 
     @property
     def provider(self) -> str:
-        return "llm" if self._llm else "rules"
+        return "llm" if self._llm else "local"
 
     @property
     def model(self) -> str:
-        return self._llm.model if self._llm else RULES_MODEL
+        return self._llm.model if self._llm else LOCAL_MODEL
 
     # ---------- cache ----------
 
     def cached(self, session: Session, ctx: StopContext) -> AnalysisResult | None:
-        """Best cached analysis for this exact input: prefer the active model, then any LLM, then rules."""
+        """Best cached analysis for this exact input: prefer the active model, then any LLM, then the local model."""
         rows = session.scalars(
             select(AIAnalysisRow).where(
                 AIAnalysisRow.input_hash == ctx.input_hash(), AIAnalysisRow.prompt_version == PROMPT_VERSION
             )
         ).all()
+        rows = [row for row in rows if row.provider != "rules"]
         if not rows:
             return None
         rank = lambda r: (r.model == self.model, r.provider == "llm", r.created_at)  # noqa: E731
@@ -107,13 +108,14 @@ class AIService:
             })
         return cls.model_copy(update={"evidence_refs": refs}), applied
 
-    def _run_rules(self, ctx: StopContext, fallback_reason: str | None = None) -> AnalysisResult:
+    def _run_local(self, ctx: StopContext, fallback_reason: str | None = None) -> AnalysisResult:
         started = time.perf_counter()
-        cls = rules.classify(ctx)
+        cls, guardrails = self._guard(ctx, rules.classify(ctx, local_model.classify_source))
         return AnalysisResult(
             stop_record_id=ctx.stop_record_id,
-            provider="rules",
-            model=RULES_MODEL,
+            provider="local",
+            model=LOCAL_MODEL,
+            guardrails=guardrails,
             latency_ms=int((time.perf_counter() - started) * 1000),
             cached=False,
             input_hash=ctx.input_hash(),
@@ -146,11 +148,10 @@ class AIService:
                     guardrails=guardrails,
                 )
             except (LLMError, httpx.HTTPError) as exc:
-                log.warning("LLM failed for %s: %s — using rules", ctx.stop_record_id, exc)
-                result = self._run_rules(ctx, fallback_reason=f"LLM недоступна: {exc}"[:300])
+                log.warning("LLM failed for %s: %s — using local model", ctx.stop_record_id, exc)
+                result = self._run_local(ctx, fallback_reason=f"LLM недоступна: {exc}"[:300])
         else:
-            reason = None if not use_llm else "LLM не настроена (нет OEE_LLM_API_KEY)"
-            result = self._run_rules(ctx, fallback_reason=reason)
+            result = self._run_local(ctx)
 
         self._store(session, ctx, result)
         return result

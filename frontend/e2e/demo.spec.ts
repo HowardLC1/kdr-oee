@@ -5,6 +5,11 @@ import { fileURLToPath } from "node:url";
 // The jury script (case booklet p. 14) end to end. Tests run in order on one database.
 test.describe.configure({ mode: "serial" });
 
+test.beforeEach(async ({ context }) => {
+  const login = await context.request.post("/api/auth/demo", { headers: { "X-KDR-Request": "1" }, data: { role: "director" } });
+  expect(login.ok()).toBeTruthy();
+});
+
 const DATA = join(fileURLToPath(new URL(".", import.meta.url)), "..", "..", "KDR_OEE_Teams");
 /** "1 500" also matches "1 500" / "1 500" — ru-RU number formatting uses (narrow) no-break spaces. */
 const n = (s: string) => new RegExp(s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s?"));
@@ -86,7 +91,7 @@ test("1:05 — живая смена: переход к 14:05, сдвиг пус
   await expect(forecast).toContainText("не хватит минимум 20 шт.");
 
   await page.getByRole("button", { name: /Создать заявку/ }).click();
-  await expect(page.locator('[data-tour="material-request"]')).toContainText("Склад подтвердил время подачи");
+  await expect(page.locator('[data-tour="material-request"]')).toContainText("Заявка отправлена");
 
   await page.getByRole("button", { name: "120×" }).click();
   await page.getByRole("button", { name: /Пуск/ }).click();

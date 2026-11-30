@@ -7,7 +7,10 @@ from app.api.deps import get_session
 from app.services.pilot_service import PilotMetrics, pilot_metrics
 from app.services.review_service import ReviewService
 
-router = APIRouter(prefix="/api/pilot", tags=["pilot"])
+from app.auth.policy import Permission as P
+from app.auth.security import require
+
+router = APIRouter(prefix="/api/pilot", tags=["pilot"], dependencies=[Depends(require(P.PILOT))])
 
 
 @router.get("/metrics")

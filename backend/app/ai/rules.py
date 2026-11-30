@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from typing import Callable
 
 from app.ai.schema import StopClassification, StopContext
 from app.domain.categories import StopCategory
@@ -82,11 +83,12 @@ def _quote(text: str) -> str:
     return f"«{text}»"
 
 
-def classify(ctx: StopContext) -> StopClassification:
+def classify(ctx: StopContext, reader: Callable[[str], SourceSignal] = read_text) -> StopClassification:
     msg_text = " ".join(m.text for m in ctx.messages)
     note_text = " ".join(n.comment for n in ctx.notes)
-    msg = read_text(msg_text) if msg_text else SourceSignal(None, (), False, False)
-    note = read_text(note_text) if note_text else SourceSignal(None, (), False, False)
+    msg = reader(msg_text) if msg_text else SourceSignal(None, (), False, False)
+    note = reader(note_text) if note_text else SourceSignal(None, (), False, False)
+    msg_text, note_text = msg_text[:210], note_text[:210]
     refs = [m.record_id for m in ctx.messages] + [n.record_id for n in ctx.notes]
     dur = f"{ctx.duration_min:g} мин"
 

@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, CheckConstraint, Float, Integer, String, Text, TypeDecorator
+from sqlalchemy import JSON, CheckConstraint, Float, Integer, String, Text, TypeDecorator, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -197,3 +197,86 @@ RAW_TABLE_MODELS = {
     "cycles": CycleRow,
     "quality": QualityRow,
 }
+
+
+class AccountRow(Base):
+    __tablename__ = "accounts"
+    username: Mapped[str] = mapped_column(String(64), primary_key=True)
+    name: Mapped[str] = mapped_column(String(100))
+    role: Mapped[str] = mapped_column(String(32))
+    password_hash: Mapped[str] = mapped_column(String(128))
+    active: Mapped[bool] = mapped_column(default=True)
+
+
+class LoginSessionRow(Base):
+    __tablename__ = "login_sessions"
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    username: Mapped[str] = mapped_column(String(64), index=True)
+    demo_role: Mapped[str | None] = mapped_column(String(32))
+    expires_at: Mapped[datetime] = mapped_column(TzDateTime, index=True)
+
+
+class DispatchTaskRow(ShiftKeyMixin, Base):
+    __tablename__ = "dispatch_tasks"
+    record_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    assignee_role: Mapped[str] = mapped_column(String(32))
+    status: Mapped[str] = mapped_column(String(16))
+    note: Mapped[str] = mapped_column(String(500))
+    updated_at: Mapped[datetime] = mapped_column(TzDateTime)
+
+
+class MoldRow(Base):
+    __tablename__ = "molds"
+    code: Mapped[str] = mapped_column(String(64), primary_key=True)
+    product: Mapped[str] = mapped_column(String(120))
+    total_cavities: Mapped[int] = mapped_column(Integer)
+
+
+class MoldSetupRow(Base):
+    __tablename__ = "mold_setups"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    machine_id: Mapped[str] = mapped_column(String(32), index=True)
+    shift_id: Mapped[str] = mapped_column(String(32))
+    mold_code: Mapped[str] = mapped_column(String(64))
+    active_cavities: Mapped[int] = mapped_column(Integer)
+    effective_at: Mapped[datetime] = mapped_column(TzDateTime)
+    source: Mapped[str] = mapped_column(String(120))
+    actor: Mapped[str] = mapped_column(String(64))
+    __table_args__ = (UniqueConstraint("machine_id", "shift_id", "effective_at"),)
+
+
+class MoldCountRow(Base):
+    __tablename__ = "mold_counts"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    setup_id: Mapped[int] = mapped_column(Integer, index=True)
+    cycles: Mapped[int] = mapped_column(Integer)
+    expected: Mapped[int] = mapped_column(Integer)
+    actual: Mapped[int] = mapped_column(Integer)
+    measured_at: Mapped[datetime] = mapped_column(TzDateTime)
+    source: Mapped[str] = mapped_column(String(120))
+    actor: Mapped[str] = mapped_column(String(64))
+
+
+class ChangeoverRow(ShiftKeyMixin, Base):
+    __tablename__ = "changeovers"
+    record_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    last_good_at: Mapped[datetime] = mapped_column(TzDateTime)
+    first_cycle_at: Mapped[datetime] = mapped_column(TzDateTime)
+    first_accepted_at: Mapped[datetime | None] = mapped_column(TzDateTime)
+    configured_by: Mapped[str] = mapped_column(String(64))
+    accepted_by: Mapped[str | None] = mapped_column(String(64))
+
+
+class QualityObservationRow(Base):
+    __tablename__ = "quality_observations"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    machine_id: Mapped[str] = mapped_column(String(32), index=True)
+    shift_id: Mapped[str] = mapped_column(String(32))
+    observed_at: Mapped[datetime] = mapped_column(TzDateTime)
+    material_lot: Mapped[str] = mapped_column(String(64))
+    mold_code: Mapped[str | None] = mapped_column(String(64))
+    cavity: Mapped[int | None] = mapped_column(Integer)
+    cycle_no: Mapped[int | None] = mapped_column(Integer)
+    rejected: Mapped[int] = mapped_column(Integer)
+    note: Mapped[str] = mapped_column(String(500))
+    actor: Mapped[str] = mapped_column(String(64))

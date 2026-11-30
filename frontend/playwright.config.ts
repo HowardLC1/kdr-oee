@@ -3,10 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 // End-to-end run of the jury script against a real backend on a throw-away SQLite DB.
-const API_PORT = 8777;
-const UI_PORT = 5177;
+const PORT = 8777;
 const dbFile = join(tmpdir(), `kdr-oee-e2e-${process.pid}.db`).replace(/\\/g, "/");
-const python = process.platform === "win32" ? "../backend/.venv/Scripts/python.exe" : "../backend/.venv/bin/python";
+const python = process.env.OEE_TEST_PYTHON ?? (process.platform === "win32" ? "../backend/.venv/Scripts/python.exe" : "../backend/.venv/bin/python");
 
 export default defineConfig({
   testDir: "./e2e",
@@ -18,8 +17,9 @@ export default defineConfig({
   reporter: [["list"], ["html", { open: "never", outputFolder: "e2e-report" }]],
   outputDir: "e2e-results",
   use: {
-    baseURL: `http://localhost:${UI_PORT}`,
-    channel: "chrome",
+    baseURL: `http://127.0.0.1:${PORT}`,
+    channel: process.env.OEE_TEST_BROWSER ? undefined : "chrome",
+    launchOptions: { executablePath: process.env.OEE_TEST_BROWSER },
     viewport: { width: 1500, height: 1000 },
     locale: "ru-RU",
     trace: "retain-on-failure",
@@ -27,16 +27,9 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: `"${python}" -m uvicorn --factory app.main:create_app --app-dir ../backend --host 127.0.0.1 --port ${API_PORT}`,
-      url: `http://127.0.0.1:${API_PORT}/api/health`,
-      env: { OEE_DATABASE_URL: `sqlite:///${dbFile}`, OEE_LLM_API_KEY: "", OEE_AUTO_IMPORT: "true" },
-      reuseExistingServer: false,
-      timeout: 60_000,
-    },
-    {
-      command: `npx vite --port ${UI_PORT} --strictPort`,
-      url: `http://localhost:${UI_PORT}`,
-      env: { OEE_API_URL: `http://127.0.0.1:${API_PORT}` },
+      command: `npm run build && "${python}" -m uvicorn --factory app.main:create_app --app-dir ../backend --host 127.0.0.1 --port ${PORT}`,
+      url: `http://127.0.0.1:${PORT}/api/health`,
+      env: { OEE_DATABASE_URL: `sqlite:///${dbFile}`, OEE_LLM_API_KEY: "", OEE_AUTO_IMPORT: "true", OEE_DEMO_MODE: "true" },
       reuseExistingServer: false,
       timeout: 60_000,
     },

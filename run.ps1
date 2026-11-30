@@ -14,8 +14,10 @@ if (-not (Test-Path $python)) {
 }
 if (-not (Test-Path (Join-Path $frontend "node_modules"))) {
     Write-Host "Installing frontend packages..."
-    Push-Location $frontend; npm install; Pop-Location
+    Push-Location $frontend; npm ci; Pop-Location
 }
+
+if (-not $env:OEE_DEMO_MODE) { $env:OEE_DEMO_MODE = "true" }
 
 Write-Host "Backend  -> http://127.0.0.1:8000/docs"
 Start-Process -FilePath $python -WorkingDirectory $backend `

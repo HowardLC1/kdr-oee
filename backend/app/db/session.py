@@ -10,7 +10,7 @@ from sqlalchemy.pool import StaticPool
 
 from .models import Base
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 3
 
 
 def make_engine(url: str) -> Engine:
@@ -38,8 +38,9 @@ def make_engine(url: str) -> Engine:
 
 def init_db(engine: Engine) -> None:
     Base.metadata.create_all(engine)
-    with engine.begin() as conn:
-        conn.exec_driver_sql(f"PRAGMA user_version={SCHEMA_VERSION}")
+    if engine.dialect.name == "sqlite":
+        with engine.begin() as conn:
+            conn.exec_driver_sql(f"PRAGMA user_version={SCHEMA_VERSION}")
 
 
 def make_session_factory(engine: Engine) -> sessionmaker[Session]:

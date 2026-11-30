@@ -1,3 +1,4 @@
+import { useCan } from "../../auth/access";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -11,12 +12,15 @@ const SOURCES = ["архив контроллера", "независимый с
 export function CoverageBanner({ summary, timeline }: { summary: ShiftSummary; timeline?: Timeline }) {
   const { machine_id, shift_id } = summary.shift.key;
   const qc = useQueryClient();
+  const canRead = useCan("coverage:read");
+  const canCheck = useCan("coverage:write");
+  const canImport = useCan("import");
   const [open, setOpen] = useState(false);
   const [source, setSource] = useState<(typeof SOURCES)[number]>("архив контроллера");
   const [comment, setComment] = useState("");
   const key = ["shift", machine_id, shift_id, "coverage"];
   const status = useQuery({
-    queryKey: key,
+    queryKey: key, enabled: canRead,
     queryFn: () => apiGet<CoverageStatus>(`/api/shifts/${machine_id}/${shift_id}/coverage`),
   });
   const request = useMutation({
@@ -68,7 +72,7 @@ export function CoverageBanner({ summary, timeline }: { summary: ShiftSummary; t
         Годные: подтверждено {int(lo)}, возможно до {int(hi)} шт. — {verdict}.
         {pending && <> Запрос на сверку отправлен ({pending.source}).</>}
       </div>
-      <button type="button" className="btn btn--primary" onClick={() => setOpen(true)}>Проверить интервал</button>
+      {canCheck && <button type="button" className="btn btn--primary" onClick={() => setOpen(true)}>Проверить интервал</button>}
 
       {open && (
         <div className="modal" role="dialog" aria-modal="true" aria-labelledby="gap-title" onClick={() => setOpen(false)}>
@@ -114,7 +118,7 @@ export function CoverageBanner({ summary, timeline }: { summary: ShiftSummary; t
             <p className="small">
               states.csv без NO_SIGNAL за интервал, cycles.csv с циклами пробела и quality.csv с областью whole_shift.
               Система пересчитает итог и зафиксирует новую версию отчёта.{" "}
-              <Link to="/import" onClick={() => setOpen(false)}>Перейти к загрузке →</Link>
+              {canImport && <Link to="/import" onClick={() => setOpen(false)}>Перейти к загрузке →</Link>}
             </p>
 
             {versions.length > 0 && (

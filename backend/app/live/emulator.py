@@ -54,9 +54,11 @@ class LiveSnapshot:
 
 
 class EmulatorSession:
-    def __init__(self, session_id: str, shift: ShiftRec, events: list[DomainEvent], speed: float = 60) -> None:
+    def __init__(self, session_id: str, shift: ShiftRec, events: list[DomainEvent], speed: float = 60,
+                 cavity_schedule: list[tuple[datetime, int]] | None = None) -> None:
         self.id = session_id
         self.shift = shift
+        self._cavity_schedule = cavity_schedule or []
         self._events = sorted(events, key=lambda e: e.sort_key)
         self.speed = self._check_speed(speed)
         self.status: Status = "paused"
@@ -122,6 +124,10 @@ class EmulatorSession:
         assert agg is not None
         return agg
 
+    def forecast(self, restart_at: datetime | None = None) -> Forecast:
+        cavities = next((value for at, value in reversed(self._cavity_schedule) if at <= self.virtual_now), None)
+        return forecast(self.aggregate, self.virtual_now, restart_at, active_cavities=cavities)
+
     def snapshot(self, restart_at: datetime | None = None) -> LiveSnapshot:
         agg = self.aggregate
         now = self.virtual_now
@@ -141,7 +147,7 @@ class EmulatorSession:
             oee=compute_oee(agg, now),
             timeline=timeline(agg),
             stops=match_stops(agg, now),
-            forecast=forecast(agg, now, restart_at),
+            forecast=self.forecast(restart_at),
             recent_events=list(reversed(self._recent)),
         )
 

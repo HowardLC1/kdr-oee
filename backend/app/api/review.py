@@ -9,6 +9,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.ai.schema import StopContext
+from app.auth.policy import Permission as P
+from app.auth.security import Identity, require
 from app.api.deps import get_session, require_aggregate
 from app.db.models import AuditLogRow
 from app.domain.matcher import match_stops
@@ -35,13 +37,13 @@ def _call(fn, *args):
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
 
-@router.get("/shifts/{machine_id}/{shift_id}/review")
+@router.get("/shifts/{machine_id}/{shift_id}/review", dependencies=[Depends(require(P.REVIEW))])
 def get_review(machine_id: str, shift_id: str, session: Session = Depends(get_session),
                svc: ReviewService = Depends(get_review_service)) -> ShiftReview:
     return svc.shift_review(session, require_aggregate(session, machine_id, shift_id))
 
 
-@router.post("/shifts/{machine_id}/{shift_id}/stops/{record_id}/analyze")
+@router.post("/shifts/{machine_id}/{shift_id}/stops/{record_id}/analyze", dependencies=[Depends(require(P.DECIDE))])
 def analyze_stop(machine_id: str, shift_id: str, record_id: str, force: bool = Query(True),
                  session: Session = Depends(get_session),
                  svc: ReviewService = Depends(get_review_service)) -> StopReview:
@@ -53,16 +55,18 @@ def analyze_stop(machine_id: str, shift_id: str, record_id: str, force: bool = Q
 @router.put("/shifts/{machine_id}/{shift_id}/stops/{record_id}/decision")
 def put_decision(machine_id: str, shift_id: str, record_id: str, body: DecisionRequest,
                  session: Session = Depends(get_session),
-                 svc: ReviewService = Depends(get_review_service)) -> ShiftReview:
+                 svc: ReviewService = Depends(get_review_service),
+                 user: Identity = Depends(require(P.DECIDE))) -> ShiftReview:
     agg = require_aggregate(session, machine_id, shift_id)
-    return _call(svc.decide, session, agg, record_id, body)
+    return _call(svc.decide, session, agg, record_id, body.model_copy(update={"actor": user.username}))
 
 
 @router.delete("/shifts/{machine_id}/{shift_id}/stops/{record_id}/decision")
 def delete_decision(machine_id: str, shift_id: str, record_id: str, session: Session = Depends(get_session),
-                    svc: ReviewService = Depends(get_review_service)) -> ShiftReview:
+                    svc: ReviewService = Depends(get_review_service),
+                 user: Identity = Depends(require(P.DECIDE))) -> ShiftReview:
     agg = require_aggregate(session, machine_id, shift_id)
-    return _call(svc.reset, session, agg, record_id)
+    return _call(svc.reset, session, agg, record_id, user.username)
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,7 +77,7 @@ class WarmupResult:
     by_provider: dict[str, int]
 
 
-@router.post("/ai/warmup")
+@router.post("/ai/warmup", dependencies=[Depends(require(P.AUDIT))])
 def warmup(request: Request, session: Session = Depends(get_session)) -> WarmupResult:
     """Pre-fill the analysis cache for every stop (run before the demo)."""
     ai = request.app.state.ai
@@ -99,7 +103,7 @@ class AuditEntry:
     after: dict[str, Any] | None
 
 
-@router.get("/audit")
+@router.get("/audit", dependencies=[Depends(require(P.AUDIT))])
 def get_audit(entity_key: str | None = None, limit: int = Query(100, le=1000),
               session: Session = Depends(get_session)) -> list[AuditEntry]:
     stmt = select(AuditLogRow).order_by(AuditLogRow.id.desc()).limit(limit)

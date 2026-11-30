@@ -46,7 +46,7 @@ export function useLiveSession(machineId: string, shiftId: string, initialSpeed 
     };
   }, [machineId, shiftId, initialSpeed]);
 
-  const control = useCallback(async (body: { action: string; t?: string; speed?: number }) => {
+  const control = useCallback(async (body: { action: string; t?: string; speed?: number; pause_on_seek?: boolean }) => {
     if (!sessionId.current) return;
     try {
       setSnapshot(await apiSend<LiveSnapshot>("POST", `/api/live/sessions/${sessionId.current}/control`, body));
@@ -64,10 +64,7 @@ export function useLiveSession(machineId: string, shiftId: string, initialSpeed 
     pause: () => control({ action: "pause" }),
     seek: (t: string) => control({ action: "seek", t }),
     /** Jump and stop there — used for the demo moment 14:05. */
-    jumpAndPause: async (t: string) => {
-      await control({ action: "seek", t });
-      await control({ action: "pause" });
-    },
+    jumpAndPause: (t: string) => control({ action: "seek", t, pause_on_seek: true }),
     setSpeed: (speed: number) => control({ action: "speed", speed }),
   };
 }

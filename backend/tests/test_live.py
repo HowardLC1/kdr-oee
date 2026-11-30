@@ -131,7 +131,7 @@ def test_material_request_flow(client):
         "machine_id": "TPA-01", "shift_id": "S01", "state_record_id": "S01-D2",
         "requested_at": "2026-11-01T14:05:00+05:00", "expected_at": "2026-11-01T14:10:00+05:00",
     }).json()
-    assert created["status"] == "confirmed" and created["material"] == "Гранула"
+    assert created["status"] == "requested" and created["material"] == "Гранула"
     rid = created["id"]
     moved = client.patch(f"/api/material-requests/{rid}", json={"expected_at": "2026-11-01T14:20:00+05:00"}).json()
     assert moved["expected_at"] == "2026-11-01T14:20:00+05:00"

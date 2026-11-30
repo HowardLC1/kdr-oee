@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { EChartsOption } from "echarts";
 import type { CyclesView } from "../../api/types";
 import { hhmmss, int, num1 } from "../../format";
@@ -7,6 +8,11 @@ import { EChart } from "../charts/EChart";
 /** Cycle durations with slow-cycle series highlighted (idea 03). */
 export function CycleChart({ view }: { view: CyclesView }) {
   const { points, stats, ideal_cycle_s } = view;
+  const [selected, setSelected] = useState<number | null>(null);
+  const series = selected === null ? undefined : stats.series[selected];
+  const zoom = series ? {
+    startValue: String(series.first_cycle_no), endValue: String(series.last_cycle_no),
+  } : { start: 0, end: 100 };
   const option: EChartsOption = {
     animation: false,
     grid: { left: 48, right: 16, top: 28, bottom: 76 },
@@ -15,6 +21,7 @@ export function CycleChart({ view }: { view: CyclesView }) {
       formatter: (params) => {
         const p = Array.isArray(params) ? params[0] : params;
         const pt = points[p.dataIndex as number];
+        if (!pt) return "";
         const slow = pt.duration_s > ideal_cycle_s;
         return `Цикл №${pt.cycle_no} · окончание ${hhmmss(pt.end)}<br/>` +
           `Длительность <b>${num1(pt.duration_s)} с</b>${slow ? ` (+${num1(pt.duration_s - ideal_cycle_s)} с)` : ""}` +
@@ -39,7 +46,7 @@ export function CycleChart({ view }: { view: CyclesView }) {
       axisLabel: { color: INK.secondary },
       splitLine: { lineStyle: { color: INK.grid } },
     },
-    dataZoom: [{ type: "inside" }, { type: "slider", height: 16, bottom: 4 }],
+    dataZoom: [{ type: "inside", ...zoom }, { type: "slider", height: 16, bottom: 4, ...zoom }],
     series: [
       {
         type: "line",
@@ -69,5 +76,13 @@ export function CycleChart({ view }: { view: CyclesView }) {
       },
     ],
   };
-  return <EChart option={option} height={260} />;
+  return <>
+    {stats.series.length > 0 && <div className="actions" aria-label="Серии медленных циклов">
+      <button type="button" className={selected === null ? "btn btn--primary" : "btn"} onClick={() => setSelected(null)}>Все циклы</button>
+      {stats.series.map((s, i) => <button key={s.first_cycle_no} type="button" className={i === selected ? "btn btn--primary" : "btn"}
+        aria-pressed={i === selected} onClick={() => setSelected(i)}>{hhmmss(s.start).slice(0, 5)}–{hhmmss(s.end).slice(0, 5)}</button>)}
+    </div>}
+    {series && <p className="callout">Циклы №{series.first_cycle_no}–{series.last_cycle_no} · сверх норматива {num1(series.extra_s / 60)} мин · потеря {int(series.lost_items)} шт.</p>}
+    <EChart option={option} height={260} />
+  </>;
 }

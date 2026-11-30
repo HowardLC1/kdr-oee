@@ -14,7 +14,10 @@ from app.db.models import ImportBatchRow
 from app.ingest.csv_reader import SPECS, read_files
 from app.services.import_service import ImportReport, ImportService
 
-router = APIRouter(prefix="/api/imports", tags=["imports"])
+from app.auth.policy import Permission as P
+from app.auth.security import Identity, require
+
+router = APIRouter(prefix="/api/imports", tags=["imports"], dependencies=[Depends(require(P.IMPORT))])
 
 MAX_FILES = 40
 MAX_TOTAL_BYTES = 25 * 1024 * 1024
@@ -61,6 +64,7 @@ async def upload(
     request: Request,
     files: list[UploadFile] = File(..., description="CSV-файлы; имя файла определяет таблицу"),
     dry_run: bool = Query(False, description="только проверить, ничего не записывать"),
+    user: Identity = Depends(require(P.IMPORT)),
 ) -> ImportReport:
     if len(files) > MAX_FILES:
         raise HTTPException(413, f"Слишком много файлов: {len(files)} > {MAX_FILES}")
@@ -76,14 +80,14 @@ async def upload(
     ds, issues = read_files(payload)
     source = "upload: " + ", ".join(name for name, _ in payload)
     return ImportService(request.app.state.session_factory).import_dataset(
-        ds, source=source[:480], parse_issues=issues, dry_run=dry_run,
+        ds, source=source[:480], parse_issues=issues, dry_run=dry_run, actor=user.username,
     )
 
 
 @router.post("/default")
-def reimport_default(request: Request) -> ImportReport:
+def reimport_default(request: Request, user: Identity = Depends(require(P.IMPORT))) -> ImportReport:
     """Re-import the bundled CSV folders (KDR_OEE_Teams). Master decisions are preserved."""
-    return ImportService(request.app.state.session_factory).import_folders(request.app.state.settings.data_dirs)
+    return ImportService(request.app.state.session_factory).import_folders(request.app.state.settings.data_dirs, actor=user.username)
 
 
 @router.get("")

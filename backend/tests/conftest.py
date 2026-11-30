@@ -55,6 +55,7 @@ def session_factory():
 @pytest.fixture
 def client():
     # llm_api_key=None: tests must never hit a real LLM even if backend/.env holds a key
-    settings = Settings(database_url="sqlite://", data_dirs=DATA_DIRS, auto_import=True, llm_api_key=None)
-    with TestClient(create_app(settings)) as c:
+    settings = Settings(database_url="sqlite://", data_dirs=DATA_DIRS, auto_import=True, llm_api_key=None, demo_mode=True)
+    with TestClient(create_app(settings), headers={"X-KDR-Request": "1"}) as c:
+        assert c.post("/api/auth/demo", json={"role": "director"}).status_code == 200
         yield c

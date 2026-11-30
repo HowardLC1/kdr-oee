@@ -6,7 +6,7 @@ import pytest
 def test_health(client):
     body = client.get("/api/health").json()
     assert body["status"] == "ok" and body["db"] is True
-    assert body["ai_provider"] in {"llm", "rules"}
+    assert body["ai_provider"] in {"llm", "local"}
 
 
 def test_list_shifts(client):

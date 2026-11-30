@@ -6,10 +6,11 @@ from datetime import datetime, timezone
 from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import select
+from sqlalchemy import select, update as sql_update
 from sqlalchemy.orm import Session
 
-from app.db.models import AuditLogRow, MaterialRequestRow
+from app.db.models import AuditLogRow, MaterialRequestRow, ShiftRow, StateRow
+from app.services.workflow import WorkflowError
 
 RequestStatus = Literal["requested", "confirmed", "delivered", "cancelled"]
 
@@ -33,6 +34,8 @@ class MaterialRequestIn(BaseModel):
     @model_validator(mode="after")
     def _aware(self) -> MaterialRequestIn:
         _require_tz(self.requested_at, self.expected_at)
+        if self.expected_at is not None and self.expected_at < self.requested_at:
+            raise ValueError("время подачи должно быть позже заявки")
         return self
 
 
@@ -90,9 +93,16 @@ def _audit(session: Session, actor: str, action: str, row: MaterialRequestRow, b
 
 
 def create(session: Session, req: MaterialRequestIn) -> MaterialRequestView:
+    if session.get(ShiftRow, (req.machine_id, req.shift_id)) is None:
+        raise WorkflowError(404, "Смена не найдена")
+    if req.state_record_id:
+        stop = session.get(StateRow, {"machine_id": req.machine_id, "shift_id": req.shift_id,
+                                      "record_id": req.state_record_id})
+        if not stop or stop.state != "STOP":
+            raise WorkflowError(404, "Интервал остановки не найден")
     row = MaterialRequestRow(
         machine_id=req.machine_id, shift_id=req.shift_id, state_record_id=req.state_record_id,
-        material=req.material, status="confirmed" if req.expected_at else "requested",
+        material=req.material, status="requested",
         requested_at=req.requested_at, expected_at=req.expected_at, comment=req.comment,
     )
     session.add(row)
@@ -106,18 +116,32 @@ def update(session: Session, request_id: int, patch: MaterialRequestPatch) -> Ma
     row = session.get(MaterialRequestRow, request_id)
     if row is None:
         return None
+    if row.status in {"delivered", "cancelled"}:
+        raise WorkflowError(409, "Заявка уже закрыта")
+    if any(t is not None and t < row.requested_at for t in (patch.expected_at, patch.delivered_at)):
+        raise WorkflowError(422, "Время подачи должно быть позже заявки")
+    if patch.status == "delivered" and patch.delivered_at is None:
+        raise WorkflowError(422, "Укажите фактическое время доставки")
+    if patch.status == "confirmed" and (patch.expected_at or row.expected_at) is None:
+        raise WorkflowError(422, "Укажите ожидаемое время подачи")
+    if patch.status == "requested" or (patch.delivered_at and patch.status not in {None, "delivered"}):
+        raise WorkflowError(422, "Недопустимый переход статуса")
     before = _snapshot(row)
-    if patch.expected_at is not None:
-        row.expected_at = patch.expected_at
-        if row.status == "requested":
-            row.status = "confirmed"
-    if patch.delivered_at is not None:
-        row.delivered_at = patch.delivered_at
-        row.status = "delivered"
-    if patch.status is not None:
-        row.status = patch.status
-    if patch.comment is not None:
-        row.comment = patch.comment
+    values = patch.model_dump(exclude_none=True, exclude={"actor"})
+    if patch.delivered_at:
+        values["status"] = "delivered"
+    elif patch.expected_at and patch.status is None:
+        values["status"] = "confirmed"
+    if not values:
+        return _view(row)
+    result = session.execute(sql_update(MaterialRequestRow).where(
+        MaterialRequestRow.id == request_id,
+        MaterialRequestRow.status == row.status,
+        MaterialRequestRow.expected_at == row.expected_at,
+    ).values(**values))
+    if result.rowcount != 1:
+        raise WorkflowError(409, "Заявка уже обновлена. Обновите список")
+    session.refresh(row)
     _audit(session, patch.actor, "material.update", row, before)
     session.commit()
     return _view(row)

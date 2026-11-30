@@ -14,7 +14,7 @@ export interface Health {
   db: boolean;
   llm_configured: boolean;
   llm_model: string | null;
-  ai_provider: "llm" | "rules";
+  ai_provider: "llm" | "local" | "rules";
 }
 
 export interface ShiftListItem {
@@ -186,7 +186,7 @@ export interface StopClassification {
 
 export interface AnalysisResult {
   stop_record_id: string;
-  provider: "llm" | "rules";
+  provider: "llm" | "local" | "rules";
   model: string;
   latency_ms: number;
   cached: boolean;
@@ -225,7 +225,7 @@ export interface ShiftReview {
     pending_min: number;
   };
   ratios: Ratios;
-  ai_provider: "llm" | "rules";
+  ai_provider: "llm" | "local" | "rules";
   ai_model: string;
 }
 
@@ -250,6 +250,7 @@ export interface Forecast {
   run_min: number;
   pace_per_min: number | null;
   ideal_per_min: number;
+  active_cavities: number;
   target_good_pcs: number;
   is_stopped: boolean;
   stopped_since: string | null;
@@ -343,6 +344,13 @@ export interface MachineLosses {
   single: LossCluster[];
 }
 
+interface ImprovementMetrics {
+  shifts: number;
+  minutes_per_shift: number;
+  episodes_per_shift: number;
+  quality: number;
+}
+
 export interface Improvement {
   id: number;
   created_at: string;
@@ -354,6 +362,12 @@ export interface Improvement {
   review_after_shifts: number;
   baseline_minutes: number | null;
   baseline_episodes: number | null;
+  comparison: {
+    target_shifts: number;
+    observed_after: number;
+    before: ImprovementMetrics | null;
+    after: ImprovementMetrics | null;
+  } | null;
 }
 
 export interface PlanRow {

@@ -29,5 +29,5 @@ def health(request: Request, session: Session = Depends(get_session)) -> Health:
         db=True,
         llm_configured=settings.llm_configured,
         llm_model=settings.llm_model if settings.llm_configured else None,
-        ai_provider="llm" if settings.llm_configured else "rules",
+        ai_provider=request.app.state.ai.provider,
     )

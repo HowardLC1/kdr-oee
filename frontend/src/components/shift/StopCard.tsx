@@ -1,3 +1,4 @@
+import { useCan } from "../../auth/access";
 import { useEffect, useState } from "react";
 import { useAnalyze, useDecision, useResetDecision } from "../../api/hooks";
 import { STOP_CATEGORIES, type StopCategory, type StopReview } from "../../api/types";
@@ -16,6 +17,7 @@ export function StopCard({ machineId, shiftId, review, onClose }: {
   onClose: () => void;
 }) {
   const { stop, analysis, decision } = review;
+  const canReadRepairs = useCan("repairs:read");
   const cls = analysis?.classification;
   const [mode, setMode] = useState<Mode>("view");
   const [category, setCategory] = useState<StopCategory>(review.effective_category ?? "иное");
@@ -81,7 +83,7 @@ export function StopCard({ machineId, shiftId, review, onClose }: {
         Вывод модели
         {analysis && (
           <span className="badge badge--ok" title={analysis.fallback_reason ?? undefined}>
-            {analysis.provider === "llm" ? `LLM · ${analysis.model}` : "правила"} · {analysis.latency_ms} мс
+            {analysis.provider === "llm" ? `LLM · ${analysis.model}` : "локальная модель"} · {analysis.latency_ms} мс
             {analysis.cached ? " · из кэша" : ""}
           </span>
         )}
@@ -119,7 +121,7 @@ export function StopCard({ machineId, shiftId, review, onClose }: {
         {analyze.isPending ? "Модель думает…" : "Запустить модель заново"}
       </button>
 
-      <SimilarRepairs machineId={machineId} shiftId={shiftId} recordId={stop.record_id} />
+      {canReadRepairs && <SimilarRepairs machineId={machineId} shiftId={shiftId} recordId={stop.record_id} />}
 
       <h4>Решение мастера</h4>
       {decision && (

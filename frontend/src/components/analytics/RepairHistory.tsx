@@ -1,3 +1,4 @@
+import { useCan } from "../../auth/access";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -27,6 +28,7 @@ export function RepairHistoryView() {
 }
 
 export function RepairEpisodes({ h, highlight }: { h: RepairHistory; highlight?: string }) {
+  const canReview = useCan("review:read");
   return (
     <ol className="repair-timeline">
       {h.episodes.map((e, i) => (
@@ -37,9 +39,9 @@ export function RepairEpisodes({ h, highlight }: { h: RepairHistory; highlight?:
             {highlight === e.stop_record_id && <span className="muted small"> · эта остановка</span>}
           </div>
           <div>
-            <Link to={`/shift/${e.machine_id}/${e.shift_id}?stop=${e.stop_record_id}`}>
+            {canReview ? <Link to={`/shift/${e.machine_id}/${e.shift_id}?stop=${e.stop_record_id}`}>
               {e.shift_id} {hhmm(e.start)}–{hhmm(e.end)}
-            </Link>{" "}
+            </Link> : <b>{e.shift_id} · {hhmm(e.start)}–{hhmm(e.end)}</b>}{" "}
             · <b>{num1(e.minutes)} мин</b> <StatusChip status={e.status} />
           </div>
           <div className="small muted">Станок: «{e.message}» · Мастер: «{e.note}»</div>

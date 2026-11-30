@@ -8,7 +8,7 @@ import pytest
 
 from app.ai import rules
 from app.ai.schema import StopContext
-from app.ai.service import RULES_MODEL, AIService
+from app.ai.service import LOCAL_MODEL, AIService
 from app.config import Settings
 from app.domain.matcher import match_stops
 
@@ -138,20 +138,20 @@ def _timeout(request: httpx.Request) -> httpx.Response:
     lambda r: httpx.Response(500, text="boom"),
     _timeout,
 ], ids=["bad-category", "not-json", "http-500", "timeout"])
-def test_llm_failure_falls_back_to_rules(contexts, session_factory, handler):
+def test_llm_failure_falls_back_to_local_model(contexts, session_factory, handler):
     with session_factory() as s:
         res = _service(handler).analyze(s, contexts["S01-D0"])
-    assert res.provider == "rules" and res.model == RULES_MODEL
+    assert res.provider == "local" and res.model == LOCAL_MODEL
     assert res.fallback_reason and "LLM" in res.fallback_reason
     assert res.classification.category.value == "поломка"
 
 
-def test_no_key_uses_rules(contexts, session_factory):
+def test_no_key_uses_local_model(contexts, session_factory):
     svc = AIService(Settings(llm_api_key=None, auto_import=False))
-    assert svc.provider == "rules"
+    assert svc.provider == "local"
     with session_factory() as s:
         res = svc.analyze(s, contexts["S01-D0"])
-    assert res.provider == "rules"
+    assert res.provider == "local"
 
 
 def test_cache_key_changes_with_input(contexts):

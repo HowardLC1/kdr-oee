@@ -144,7 +144,7 @@ class ReviewService:
         raise ReviewError(404, f"Остановка {record_id} не найдена в смене {agg.key}")
 
     def shift_review(self, session: Session, agg: ShiftAggregate) -> ShiftReview:
-        """Builds the journal. Stops without any analysis get an instant rule-based proposal (cached)."""
+        """Builds the journal. Stops without any analysis get an instant offline model proposal (cached)."""
         decisions = _decisions(session, agg.key)
         reviews = []
         for stop in match_stops(agg):
@@ -168,6 +168,11 @@ class ReviewService:
         return _review(stop, analysis, _decisions(session, agg.key).get(record_id))
 
     def decide(self, session: Session, agg: ShiftAggregate, record_id: str, req: DecisionRequest) -> ShiftReview:
+        self.record_decision(session, agg, record_id, req)
+        return self.shift_review(session, agg)
+
+    def record_decision(self, session: Session, agg: ShiftAggregate, record_id: str, req: DecisionRequest) -> None:
+        """Stage a decision and audit entry in the caller's transaction."""
         stop = self._find_stop(agg, record_id)
         ctx = StopContext.from_stop(agg.shift, stop)
         analysis = self.ai.cached(session, ctx) or self.ai.analyze(session, ctx, use_llm=False)
@@ -198,8 +203,6 @@ class ReviewService:
         row.decided_by = req.actor
         row.decided_at = datetime.now(timezone.utc)
         _audit(session, req.actor, f"decision.{req.action}", key, record_id, before, _row_dict(row))
-        session.commit()
-        return self.shift_review(session, agg)
 
     def reset(self, session: Session, agg: ShiftAggregate, record_id: str, actor: str = "master") -> ShiftReview:
         self._find_stop(agg, record_id)

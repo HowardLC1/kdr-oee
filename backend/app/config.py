@@ -9,7 +9,7 @@ import os
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -35,7 +35,9 @@ class Settings(BaseSettings):
     auto_import: bool = True
     # Built frontend served by FastAPI itself (hosting as one service); absent in dev → Vite serves it.
     static_dir: Path = REPO_DIR / "frontend" / "dist"
-    cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
+    demo_mode: bool = False
+    session_hours: int = Field(default=12, ge=1, le=72)
+    secure_cookie: bool = False
 
     # LLM (OpenAI-compatible). Without a key the rule-based provider is used.
     llm_base_url: str = "https://api.openai.com/v1"

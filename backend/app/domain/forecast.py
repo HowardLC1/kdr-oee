@@ -30,6 +30,7 @@ class Forecast:
     run_min: float
     pace_per_min: float | None
     ideal_per_min: float
+    active_cavities: int
     target_good_pcs: int
     is_stopped: bool
     stopped_since: datetime | None
@@ -72,7 +73,7 @@ def _deadline(agg: ShiftAggregate, produced: int, rate: float | None, at: dateti
 
 
 def forecast(agg: ShiftAggregate, at: datetime, restart_at: datetime | None = None,
-             horizon_min: int = 20, step_min: int = 1) -> Forecast:
+             horizon_min: int = 20, step_min: int = 1, *, active_cavities: int | None = None) -> Forecast:
     shift = agg.shift
     at = max(shift.start, min(at, shift.end))
     produced = sum(c.produced for c in agg.cycles if c.end <= at)
@@ -81,7 +82,10 @@ def forecast(agg: ShiftAggregate, at: datetime, restart_at: datetime | None = No
     )
     run_min = run_s / 60
     pace = produced / run_min if run_min > 0 else None
-    ideal = 60 / shift.ideal_s_per_item
+    cavities = active_cavities or shift.active_cavities
+    ideal = 60 * cavities / shift.ideal_cycle_s
+    if pace is not None:
+        pace *= cavities / shift.active_cavities
 
     current = next((i for i in reversed(agg.intervals) if i.start <= at and (i.end is None or i.end > at)), None)
     is_stopped = current is not None and current.state == MachineState.STOP
@@ -100,6 +104,7 @@ def forecast(agg: ShiftAggregate, at: datetime, restart_at: datetime | None = No
         run_min=run_min,
         pace_per_min=pace,
         ideal_per_min=ideal,
+        active_cavities=cavities,
         target_good_pcs=shift.target_good,
         is_stopped=is_stopped,
         stopped_since=current.start if is_stopped and current else None,

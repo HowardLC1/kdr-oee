@@ -77,7 +77,7 @@ class StopClassification(BaseModel):
     clarification_question: str | None = None
 
 
-ProviderName = Literal["llm", "rules"]
+ProviderName = Literal["llm", "local", "rules"]
 
 
 class AnalysisResult(BaseModel):

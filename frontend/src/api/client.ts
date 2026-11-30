@@ -8,7 +8,10 @@ export class ApiError extends Error {
 }
 
 export async function apiGet<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, { ...init, headers: { Accept: "application/json", ...init?.headers } });
+  const headers = new Headers(init?.headers);
+  headers.set("Accept", "application/json");
+  if (init?.method && !["GET", "HEAD"].includes(init.method)) headers.set("X-KDR-Request", "1");
+  const res = await fetch(path, { ...init, headers });
   if (!res.ok) {
     let detail = res.statusText;
     try {

@@ -9,18 +9,18 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx
-from fastapi import FastAPI, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import func, select
 
 from app.ai.service import AIService
-from app.api import analytics, coverage, imports, live, materials, pilot, review, shifts, system
+from app.api import analytics, auth, coverage, dispatch, imports, live, materials, pilot, review, shifts, system, tooling
 from app.config import Settings, get_settings
 from app.db.models import ShiftRow
 from app.db.session import init_db, make_engine, make_session_factory
 from app.live.manager import LiveManager
 from app.services.import_service import ImportService
+from app.services.workflow import WorkflowError
 
 log = logging.getLogger("oee")
 
@@ -60,12 +60,23 @@ def create_app(settings: Settings | None = None, ai_transport: httpx.BaseTranspo
     app.state.session_factory = make_session_factory(engine)
     app.state.ai = AIService(settings, transport=ai_transport)
     app.state.live = LiveManager(app.state.session_factory)
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=settings.cors_origins,
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
+    @app.middleware("http")
+    async def protect_api(request: Request, call_next):
+        if not request.url.path.startswith("/api/"):
+            return await call_next(request)
+        if request.method not in {"GET", "HEAD", "OPTIONS"} and request.headers.get("x-kdr-request") != "1":
+            return JSONResponse({"detail": "Требуется заголовок X-KDR-Request: 1"}, status_code=403)
+        response = await call_next(request)
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.exception_handler(WorkflowError)
+    async def workflow_error(_: Request, exc: WorkflowError):
+        return JSONResponse({"detail": str(exc)}, status_code=exc.status)
+
+    app.include_router(auth.router)
+    app.include_router(dispatch.router)
+    app.include_router(tooling.router)
     app.include_router(system.router)
     app.include_router(shifts.router)
     app.include_router(review.router)

@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { useShifts } from "../api/hooks";
 import { EventFeed } from "../components/live/EventFeed";
 import { DEFAULT_RESTART_OFFSET, ForecastPanel } from "../components/live/ForecastPanel";
 import { MaterialRequestCard } from "../components/live/MaterialRequestCard";
@@ -10,12 +12,30 @@ import { STATE_COLOR, STATE_LABEL } from "../theme";
 const SPEEDS = [10, 60, 120];
 
 export function LiveShiftPage() {
-  const live = useLiveSession("TPA-01", "S01", 60);
+  const [params, setParams] = useSearchParams();
+  const shifts = useShifts();
+  const options = shifts.data?.map(item => ({
+    value: `${item.key.machine_id}/${item.key.shift_id}`, label: `${item.key.machine_id} · ${item.key.shift_id} · ${item.product}`,
+  }));
+  const key = options?.find(option => option.value === params.get("shift"))?.value ?? options?.[0]?.value;
+  if (shifts.isPending) return <p>Загрузка смен…</p>;
+  if (shifts.error) return <p className="error">{shifts.error.message}</p>;
+  if (!key || !options) return <p>Нет смен для воспроизведения.</p>;
+  return <LiveReplay key={key} shiftKey={key} picker={
+    <label className="day-picker"><span>Смена эмулятора</span><select className="select select--sm" value={key} onChange={e => setParams({ shift: e.target.value })}>
+      {options.map(o => <option value={o.value} key={o.value}>{o.label}</option>)}
+    </select></label>
+  } />;
+}
+
+function LiveReplay({ shiftKey, picker }: { shiftKey: string; picker: React.ReactNode }) {
+  const [machine, shift] = shiftKey.split("/");
+  const live = useLiveSession(machine, shift, 60);
   const [restartAt, setRestartAt] = useState<string | null>(null);
   const s = live.snapshot;
 
   if (!s) {
-    return <p>{live.error ? <span className="error">Ошибка: {live.error}</span> : "Запуск эмулятора ТПА-01…"}</p>;
+    return <p>{live.error ? <span className="error">Ошибка: {live.error}</span> : "Запуск эмулятора…"}</p>;
   }
   const progress = offsetMin(s.virtual_now, s.shift_start) / offsetMin(s.shift_end, s.shift_start);
   const state = s.current_state;
@@ -37,9 +57,9 @@ export function LiveShiftPage() {
             Воспроизведение {s.key.shift_id} в ускоренном времени. События идут через тот же обработчик, что и импорт CSV.
           </p>
         </div>
-        <span className={`badge ${live.conn === "open" ? "badge--ok" : "badge--warn"}`}>
+        <div className="stack live-meta">{picker}<span className={`badge ${live.conn === "open" ? "badge--ok" : "badge--warn"}`}>
           SSE: {live.conn === "open" ? "поток подключён" : live.conn === "connecting" ? "подключение…" : "переподключение"}
-        </span>
+        </span></div>
       </header>
 
       <section className="panel live-controls" data-tour="live-controls">
@@ -62,10 +82,10 @@ export function LiveShiftPage() {
                       aria-pressed={s.speed === v} onClick={() => void live.setSpeed(v)}>{v}×</button>
             ))}
           </div>
-          <button type="button" className="btn" onClick={() => seek("14:05", true)} data-tour="jump-1405">
+          {shift === "S01" && <button type="button" className="btn" onClick={() => seek("14:05", true)} data-tour="jump-1405">
             ⇥ Перейти к 14:05 (пауза)
-          </button>
-          <button type="button" className="btn btn--ghost" onClick={() => seek("08:00")}>⟲ В начало</button>
+          </button>}
+          <button type="button" className="btn btn--ghost" onClick={() => seek(s.shift_start)}>⟲ В начало</button>
         </div>
         <div className="live-state">
           {state && (
@@ -99,7 +119,7 @@ export function LiveShiftPage() {
         <div className="kpi">
           <div className="kpi__label">Темп</div>
           <div className="kpi__value">{num1(forecast.pace_per_min)}<span className="kpi__unit"> шт./мин</span></div>
-          <div className="kpi__hint">норматив {num1(forecast.ideal_per_min)} шт./мин</div>
+          <div className="kpi__hint">норматив {num1(forecast.ideal_per_min)} шт./мин · {forecast.active_cavities} гн.</div>
         </div>
         <div className="kpi">
           <div className="kpi__label">План годных</div>

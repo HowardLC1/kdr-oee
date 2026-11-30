@@ -5,7 +5,11 @@ import { hhmmss, int, num1 } from "../../format";
 import { INK, LOSS_COLOR, SUBTOTAL_COLOR } from "../../theme";
 import { EChart } from "../charts/EChart";
 
-/** Cycle durations with slow-cycle series highlighted (idea 03). */
+/**
+ * Идея 03: длительность каждого цикла (GET /api/shifts/{m}/{s}/cycles → таблица cycles).
+ * Медленный цикл: duration_s > shifts.ideal_cycle_s. Серии медленных циклов и потерянные изделия считает
+ * сервер (analyze_cycles в backend/app/domain); график только показывает их и даёт приблизить серию.
+ */
 export function CycleChart({ view }: { view: CyclesView }) {
   const { points, stats, ideal_cycle_s } = view;
   const [selected, setSelected] = useState<number | null>(null);

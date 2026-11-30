@@ -85,6 +85,12 @@ const MATRIX: [string, string, string, string][] = [
 
 const ARROWS = ["сигналы", "события", "задание ⇄ отчёт"];
 
+/**
+ * Пилот: схема внедрения (тексты ниже — план, а не данные) и базовые метрики из GET /api/pilot/metrics
+ * (backend/app/services/pilot_service.py): средний OEE по сменам станка (compute_oee), минуты по причинам,
+ * доля принятых предложений ИИ = решения мастера, где category = ai_category / все окончательные решения
+ * (master_decisions), среднее ожидание сырья = delivered_at − requested_at (material_requests).
+ */
 export function PilotPage() {
   const [selected, setSelected] = useState<FlowNode>(CHAIN[2]);
   const metrics = useQuery({ queryKey: ["pilot", "metrics"], queryFn: () => apiGet<PilotMetrics>("/api/pilot/metrics") });

@@ -11,8 +11,11 @@ OEE и его составляющие, причина остановки по �
 - `run.ps1` — запуск обоих; `check.ps1` — pytest + `npm run build` + e2e (`-SkipE2E` чтобы пропустить).
 - E2E: `cd frontend && npm run e2e` — Playwright, channel chrome, сам поднимает backend :8777 (temp SQLite) и Vite :5177.
 - Тесты: `cd backend && .venv/Scripts/python -m pytest` (148 тестов; новые фичи — с тестами, golden-числа не трогать).
-- Документация: `README.md` (запуск, приём данных, карта API, настройки), `README_JURY.md` (для жюри без
-  технических знаний). Меняешь эндпоинт или переменную `OEE_*` — обнови карту API / таблицу настроек в README.
+- Документация: `README.md` (стек и его обоснование, структура, запуск, приём данных, карта API, настройки),
+  `README_JURY.md` (для жюри без технических знаний), `docs/DB_SCHEMA.md` (таблицы, поля, связи).
+  Меняешь эндпоинт, переменную `OEE_*` или модель БД — обнови карту API / таблицу настроек / схему БД.
+- Прототип: при `OEE_DEMO_MODE=true` нет формы логина — выбор роли на входе и переключатель ролей в шапке
+  (`AppLayout.tsx`, `POST /api/auth/demo`). Права всё равно проверяет сервер.
 - LLM: OpenAI-совместимый API, переменные `OEE_LLM_BASE_URL / OEE_LLM_API_KEY / OEE_LLM_MODEL`
   в `backend/.env` или в файле вне репо по пути `OEE_ENV_FILE`. Ключ никогда не коммитить.
   Без ключа работает rule-based провайдер.
@@ -67,6 +70,9 @@ OEE и его составляющие, причина остановки по �
 - В docstring ключевых модулей есть абзац «Для жюри:» на русском — что делает модуль и почему ему
   можно доверять (main, domain/oee, matcher, forecast, engine, ai/*, review_service, auth/policy,
   api/ingest, ingest/json_reader). Новый ключевой модуль — добавь такой абзац; остальное — по-английски.
+- UI: у каждой итоговой метрики в компоненте есть комментарий — эндпоинт, таблицы БД и формула
+  (KpiCards, OeeTable, WaterfallChart, ReasonSummary, Dispatch, Overview, analytics/* …). Новая метрика в UI —
+  такой же комментарий; код пишется в первую очередь для человека.
 - Секреты (`OEE_LLM_API_KEY`, `OEE_INGEST_TOKEN`) только в `backend/.env` / переменных среды.
 
 ## Реальная схема данных (проверено)

@@ -22,6 +22,11 @@ test("начальник открывает карту, склад видит т
   await page.getByRole("spinbutton", { name: "Расход, кг/мин" }).fill("2");
   await page.getByRole("spinbutton", { name: "Доставка, мин" }).fill("6");
   await expect(page.getByRole("status")).toContainText("Запросите пополнение сейчас");
+
+  // Prototype: the role is switched in the header, without logging out.
+  await page.getByRole("combobox", { name: "Роль" }).selectOption("master");
+  await expect(page.getByRole("link", { name: "Разбор смены" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Склад сырья" })).toBeVisible();
 });
 
 test("на телефоне карта и служебные разделы доступны через меню", async ({ page }) => {

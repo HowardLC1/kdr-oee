@@ -9,7 +9,11 @@ import { StatusChip } from "./StopJournal";
 
 type Mode = "view" | "correct" | "clarify";
 
-/** Side card: both source records, the model's reasoning and the master's decision. */
+/**
+ * Карточка остановки: обе исходные записи (messages и notes, сопоставленные с интервалом STOP по времени),
+ * вывод модели (кэш ai_analyses: модель, время ответа, сколько решений мастера учтено) и решение мастера
+ * (master_decisions). Длительность — всегда из интервала STOP, а не из заметки.
+ */
 export function StopCard({ machineId, shiftId, review, onClose }: {
   machineId: string;
   shiftId: string;

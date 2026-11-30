@@ -27,6 +27,9 @@ export function OverviewPage() {
 
   const { shifts, dispatch, pending_material_requests: requests } = report.data;
   const focus = shifts.find(s => s.key.machine_id === machine) ?? shifts[0];
+  // Итог дня по цеху (GET /api/overview: смены дня из shifts, годные из quality, простои из states).
+  // Здесь считаются только суммы по сменам дня: план = Σ shifts.target_good, факт = Σ годных по ОТК,
+  // выполнение = факт / план. «Предварительно» — если хоть у одной смены нет итога ОТК или была потеря связи.
   const plan = shifts.reduce((n, s) => n + s.target_good, 0);
   const good = shifts.reduce((n, s) => n + (s.good ?? 0), 0);
   const ratio = plan > 0 ? good / plan : null;

@@ -7,7 +7,11 @@ import { dateRu, int, pct } from "../../format";
 
 const signed = (v: number | null) => (v === null ? "—" : `${v > 0 ? "+" : v < 0 ? "−" : ""}${int(Math.abs(v))}`);
 
-/** Ideas 06–07: the day total can hide a short product; is the shift target reachable at all? */
+/**
+ * Идеи 06–07 (GET /api/analytics/plan). План по дню и изделию = Σ shifts.target_good, факт = Σ годных из quality.
+ * Достижимость: требуемый OEE = target_good / (planned_seconds / норматив на изделие) — если больше 100 %,
+ * план невыполним даже без единой остановки.
+ */
 export function PlanByProduct() {
   const query = useQuery({
     queryKey: ["analytics", "plan"],

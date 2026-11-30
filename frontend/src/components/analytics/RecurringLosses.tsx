@@ -11,7 +11,12 @@ import { StatusChip } from "../shift/StopJournal";
 
 const KEY = ["analytics", "recurring"];
 
-/** Idea 04: similar notes across shifts → one recurring cause with minutes and share of STOP time. */
+/**
+ * Идея 04: повторяющиеся причины (GET /api/analytics/recurring-losses, backend/app/services/analytics_service.py).
+ * Заметки мастера (notes) к остановкам одного станка группируются по похожести текста; минуты = сумма длительностей
+ * этих STOP (states); доля = минуты группы / все минуты STOP станка за все смены. Категория — решение мастера
+ * или предложение ИИ из кэша (без новых запросов к LLM).
+ */
 export function RecurringLosses() {
   const [machine, setMachine] = useState("TPA-02");
   const query = useQuery({

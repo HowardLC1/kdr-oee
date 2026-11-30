@@ -7,7 +7,11 @@ import type { RepairHistory } from "../../api/types";
 import { dateRu, hhmm, num1 } from "../../format";
 import { StatusChip } from "../shift/StopJournal";
 
-/** Idea 05: the mechanic sees earlier repairs with the same signal and can tie them to one repair order. */
+/**
+ * Идея 05: история похожих ремонтов (GET /api/analytics/repairs). Берутся остановки, где сообщение контроллера
+ * (messages) говорит о неисправности, и группируются по похожести «сообщение | заметка» (порог 0,75).
+ * Минуты — сумма STOP, «повтор через N дней» — разница дат эпизодов. Связи с заявкой хранятся в audit_log.
+ */
 export function RepairHistoryView() {
   const query = useQuery({
     queryKey: ["analytics", "repairs"],

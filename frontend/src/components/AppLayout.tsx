@@ -44,17 +44,28 @@ export function AppLayout() {
     qc.removeQueries({ predicate: query => query.queryKey[0] !== SESSION_KEY[0] });
     qc.setQueryData(SESSION_KEY, user);
   }
-  const logout = useMutation({ mutationFn: () => apiPost("/api/auth/logout"), onSuccess: () => setIdentity(null) });
-  const user = session.data;
-  if (session.isError) return <main className="session-loading"><p className="error">Система недоступна. {session.error.message}</p><button className="btn" onClick={() => void session.refetch()}>Повторить</button></main>;
-  if (user === undefined) return <main className="session-loading">Проверка сеанса…</main>;
-  if (!user) return <LoginPage onLogin={nextUser => {
+  // After login or a role switch: open the same section if the new role may see it, else the role's home page.
+  function enter(nextUser: Identity) {
     setIdentity(nextUser);
     const destination = NAV_ITEMS.find(item => location.pathname === item.path || location.pathname.startsWith(item.path + "/"));
     if (!destination?.access.some(permission => nextUser.permissions.includes(permission))) {
       navigate(ROLE_HOME[nextUser.role], { replace: true });
     }
-  }} />;
+  }
+  const logout = useMutation({ mutationFn: () => apiPost("/api/auth/logout"), onSuccess: () => setIdentity(null) });
+  const switchRole = useMutation({
+    mutationFn: (role: string) => apiPost<Identity>("/api/auth/demo", { role }),
+    onSuccess: enter,
+  });
+  const demoRoles = useQuery({
+    queryKey: ["login-options"],
+    queryFn: () => apiGet<{ demo_roles: Record<string, string> }>("/api/auth/options"),
+    enabled: Boolean(session.data?.demo),
+  });
+  const user = session.data;
+  if (session.isError) return <main className="session-loading"><p className="error">Система недоступна. {session.error.message}</p><button className="btn" onClick={() => void session.refetch()}>Повторить</button></main>;
+  if (user === undefined) return <main className="session-loading">Проверка сеанса…</main>;
+  if (!user) return <LoginPage onLogin={enter} />;
 
   const home = ROLE_HOME[user.role];
   const nav = NAV_ITEMS.filter(item => item.access.some(p => user.permissions.includes(p)));
@@ -84,12 +95,24 @@ export function AppLayout() {
             <div className="app__right">
               {user.permissions.includes("review:read") && <HealthBadge />}
               {user.role === "director" && <button type="button" className="btn btn--accent tour-button" onClick={startTour}>▶ Тур для жюри (3 мин)</button>}
-              <div className="profile"><span className="profile__avatar">{user.name.trim()[0]}</span><span>{user.name}{!user.demo && <small>{user.role_label}</small>}</span></div>
+              {user.demo && demoRoles.data ? (
+                // Demo: switch roles in place (master, director, warehouse…) — no logout, no password.
+                <label className="profile">
+                  <span className="profile__avatar">{user.name.trim()[0]}</span>
+                  <select className="select select--sm" aria-label="Роль" value={user.role} disabled={switchRole.isPending}
+                          onChange={e => switchRole.mutate(e.target.value)}>
+                    {Object.entries(demoRoles.data.demo_roles).map(([role, label]) => <option key={role} value={role}>{label}</option>)}
+                  </select>
+                </label>
+              ) : (
+                <div className="profile"><span className="profile__avatar">{user.name.trim()[0]}</span><span>{user.name}{!user.demo && <small>{user.role_label}</small>}</span></div>
+              )}
               <button type="button" className="btn btn--ghost" onClick={() => logout.mutate()} disabled={logout.isPending} title="Выйти" aria-label="Выйти"><Icon name="logout" /></button>
             </div>
           </header>
           <main className="app__main">
             {logout.error && <p className="error" role="alert">{logout.error.message}</p>}
+            {switchRole.error && <p className="error" role="alert">{switchRole.error.message}</p>}
             {root || !section ? <Navigate to={home} replace /> : permitted ? <Outlet /> : (
               <div className="page"><h1>Раздел недоступен</h1><p>Роль «{user.role_label}» не имеет доступа к этому разделу.</p><Link to={home}>Открыть рабочий раздел</Link></div>
             )}

@@ -8,7 +8,12 @@ import { hhmm, int, num1, pct, plantTime } from "../../format";
 
 const SOURCES = ["архив контроллера", "независимый счётчик", "контрольный подсчёт ОТК"] as const;
 
-/** Idea 10: a shift with missing telemetry is preliminary until a reconciliation closes the gap. */
+/**
+ * Идея 10: смена с потерей связи. Откуда цифры: GET /api/shifts/{m}/{s} (oee.coverage) и /coverage.
+ * Покрытие = (плановое время − NO_SIGNAL) / плановое время по таблице states. Диапазон годных:
+ * от годных по ОТК до «годные + NO_SIGNAL / норматив на изделие» (сколько могли сделать без связи).
+ * Запросы сверки и версии отчёта — из audit_log и import_batches.
+ */
 export function CoverageBanner({ summary, timeline }: { summary: ShiftSummary; timeline?: Timeline }) {
   const { machine_id, shift_id } = summary.shift.key;
   const qc = useQueryClient();

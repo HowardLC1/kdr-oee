@@ -4,7 +4,12 @@ import { int } from "../../format";
 import { INK, LOSS_COLOR, SUBTOTAL_COLOR, TOTAL_COLOR } from "../../theme";
 import { EChart } from "../charts/EChart";
 
-/** Loss waterfall in item-equivalents: theoretical max → … → good. Floating bars via an invisible base. */
+/**
+ * Водопад потерь в штуках (GET /api/shifts/{m}/{s} → oee.waterfall, считается в backend/app/domain/oee.py):
+ * теоретический максимум = плановое время / норматив на изделие → минус «нет связи» (NO_SIGNAL / норматив)
+ * → минус остановки (STOP / норматив) → минус скорость (RUN / норматив − фактический выпуск)
+ * → минус брак ОТК → годные. Здесь только раскладка столбиков: потери рисуются на невидимой базе.
+ */
 export function WaterfallChart({ steps }: { steps: WaterfallStep[] }) {
   let running = 0;
   const base: number[] = [];

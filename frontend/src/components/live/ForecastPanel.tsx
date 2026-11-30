@@ -7,7 +7,13 @@ import { EChart } from "../charts/EChart";
 
 export const DEFAULT_RESTART_OFFSET = 5; // minutes after "now" preselected on the slider
 
-/** Idea 01: how much time is left to react — output by shift end vs restart time. */
+/**
+ * Идея 01: сколько времени осталось на реакцию. Кривая приходит из /api/live/sessions/{id}/forecast
+ * (эмулятор) или /api/shifts/{m}/{s}/forecast (реальные данные), считается в backend/app/domain/forecast.py:
+ * выпущено = сумма cycles.produced к моменту t; темп = выпущено / минуты RUN; предел по нормативу =
+ * 60 × гнёзда / ideal_cycle_s в минуту; итог к концу смены = выпущено + темп × (конец смены − пуск − перерывы).
+ * «−40 шт.» под ползунком — разница двух точек кривой, которые выбрал пользователь.
+ */
 export function ForecastPanel({ forecast, restartAt, onRestartChange }: {
   forecast: Forecast;
   restartAt: string | null;

@@ -9,7 +9,11 @@ import { LOSS_COLOR, SUBTOTAL_COLOR } from "../../theme";
 
 const signed = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${int(Math.abs(v))}`;
 
-/** Idea 08: split the difference in good output between two shifts into stops, speed and rejects. */
+/**
+ * Идея 08: почему одна смена дала больше годных, чем другая (GET /api/analytics/compare, analytics/compare.py).
+ * Вклад каждого фактора = потери смены A − потери смены B из их водопадов (остановки, скорость, брак, в штуках).
+ * Остаток — разница теоретических максимумов (разное плановое время). Здесь только ширина полос.
+ */
 export function CompareShifts() {
   const shifts = useShifts();
   const [a, setA] = useState("TPA-01/S01");

@@ -16,6 +16,14 @@ function Card({ label, value, unit, hint, tone }: {
   );
 }
 
+/**
+ * Итоговые карточки смены. Откуда цифры: GET /api/shifts/{m}/{s} → backend/app/domain/oee.py::compute_oee.
+ * - «План годных» = shifts.target_good (сменное задание).
+ * - «Факт годных» = quality.produced − quality.rejected (сводка ОТК); пока её нет — «ждём итог ОТК».
+ * - «Недовыпуск» = target_good − годные. «Брак» = quality.rejected; доля брака считается здесь: брак / выпуск.
+ * - OEE = A × P × Q: A = RUN / (плановое время − NO_SIGNAL) по таблице states,
+ *   P = выпуск × (ideal_cycle_s / active_cavities) / RUN, Q = годные / выпуск (quality).
+ */
 export function KpiCards({ summary }: { summary: ShiftSummary }) {
   const { oee } = summary;
   const { plan, output, ratios } = oee;

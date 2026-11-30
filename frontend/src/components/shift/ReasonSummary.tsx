@@ -2,7 +2,13 @@ import type { ShiftReview } from "../../api/types";
 import { num1, pct } from "../../format";
 import { CATEGORY_COLOR } from "../../theme";
 
-/** Minutes by reason. Total always equals STOP minutes; OEE does not depend on categories. */
+/**
+ * Минуты простоя по причинам (GET /api/shifts/{m}/{s}/review → reasons, backend/app/services/review_service.py).
+ * Каждая остановка (интервал STOP из states) попадает в корзину: решение мастера (master_decisions) важнее
+ * предложения ИИ (ai_analyses); «требует уточнения» и «не разобрано» — отдельные корзины. Сумма корзин всегда
+ * равна минутам STOP, поэтому смена категории не меняет OEE. Счётчики предложений и решений ниже — подсчёт
+ * статусов остановок прямо здесь.
+ */
 export function ReasonSummary({ review }: { review: ShiftReview }) {
   const { buckets, total_min, pending_min } = review.reasons;
   const shown = buckets.filter((b) => b.minutes > 0);

@@ -12,7 +12,11 @@ const STATUS_RU: Record<MaterialRequest["status"], string> = {
   cancelled: "Отменена",
 };
 
-/** Idea 02: master → warehouse request with expected and actual delivery time. */
+/**
+ * Идея 02: заявка мастера складу (таблица material_requests через /api/material-requests).
+ * Ожидание = delivered_at − requested_at; отклонение = delivered_at − expected_at — считает сервер
+ * (backend/app/services/material_service.py), здесь только показ и кнопки.
+ */
 export function MaterialRequestCard({ snapshot, restartAt, onExpectedChange }: {
   snapshot: LiveSnapshot;
   restartAt: string | null;

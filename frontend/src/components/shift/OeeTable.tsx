@@ -1,7 +1,14 @@
 import type { ShiftSummary } from "../../api/types";
 import { int, num1, pct, pct2 } from "../../format";
 
-/** The calculation with raw quantities and units — what the jury checks line by line. */
+/**
+ * Расчёт OEE «в развёрнутом виде» — каждую строку можно проверить вручную. Все числа приходят готовыми
+ * из GET /api/shifts/{m}/{s} (backend/app/domain/oee.py), интерфейс только подставляет их в формулу:
+ * - время работы / остановок / без связи — сумма интервалов RUN / STOP / NO_SIGNAL из таблицы states;
+ * - плановое время — shifts.planned_seconds (перерыв уже вычтен);
+ * - норматив на изделие — shifts.ideal_cycle_s / shifts.active_cavities;
+ * - выпуск и брак — таблица quality (сводка ОТК), до неё — сумма cycles.produced.
+ */
 export function OeeTable({ summary }: { summary: ShiftSummary }) {
   const { times, norms, output, ratios, coverage } = summary.oee;
   const noSignal = times.no_signal_min > 0;

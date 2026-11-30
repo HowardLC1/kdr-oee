@@ -46,6 +46,14 @@ function Assignment({ stop, task }: { stop: MatchedStop; task?: DispatchTask }) 
   </article>;
 }
 
+/**
+ * Диспетчерская (GET /api/dispatch → backend/app/domain/concurrent_stops.py). Берутся все интервалы STOP
+ * из таблицы states за выбранный день по всем станкам:
+ * - «Суммарный простой» = сумма длительностей STOP (станко-минуты);
+ * - «Стоял хотя бы один станок» = длина объединения интервалов;
+ * - «Одновременный простой» = минуты, когда стояли два станка и более.
+ * Задачи службам — таблица dispatch_tasks.
+ */
 export function DispatchPage() {
   const [params, setParams] = useSearchParams();
   const day = params.get("day") ?? "";

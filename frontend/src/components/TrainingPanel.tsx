@@ -10,7 +10,11 @@ type TrainingStats = {
 
 const pct = (x: number) => `${Math.round(x * 100)} %`;
 
-/** LLM training on master decisions: how many examples, and accuracy before / after them. */
+/**
+ * Обучение ИИ (GET /api/ai/training, POST /api/ai/training/evaluate → backend/app/ai/training.py).
+ * Примеры — таблица ai_training_examples (подтверждённые и исправленные решения мастера с записями остановки).
+ * Точность = верные ответы / все примеры; каждая остановка проверяется без своего собственного ответа (leave-one-out).
+ */
 export function TrainingPanel() {
   const qc = useQueryClient();
   const stats = useQuery({ queryKey: ["ai-training"], queryFn: () => apiGet<TrainingStats>("/api/ai/training") });

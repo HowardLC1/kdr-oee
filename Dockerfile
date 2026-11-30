@@ -9,6 +9,8 @@ RUN npm run build
 
 FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+# Prototype for the jury: no login/password, roles are switched in the header. On a plant set OEE_DEMO_MODE=false.
+ENV OEE_DEMO_MODE=true
 WORKDIR /app
 COPY backend/requirements.txt backend/requirements.txt
 RUN pip install --no-cache-dir -r backend/requirements.txt

@@ -5,9 +5,12 @@ from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import PlainTextResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.ai import training
+from app.ai.llm import SYSTEM_PROMPT
 from app.ai.schema import StopContext
 from app.auth.policy import Permission as P
 from app.auth.security import Identity, require
@@ -111,3 +114,37 @@ def get_audit(entity_key: str | None = None, limit: int = Query(100, le=1000),
         stmt = stmt.where(AuditLogRow.entity_key == entity_key)
     return [AuditEntry(r.id, r.ts, r.actor, r.action, r.entity_key, r.before, r.after)
             for r in session.scalars(stmt)]
+
+
+# ---------- LLM training on master decisions ----------
+
+@router.get("/ai/training", dependencies=[Depends(require(P.AUDIT))])
+def training_stats(request: Request, session: Session = Depends(get_session)) -> dict[str, Any]:
+    """How many master decisions the model learns from, and the last evaluation."""
+    ai = request.app.state.ai
+    out = training.stats(training.all_examples(session))
+    out.update(provider=ai.provider, model=ai.model, k=ai.examples_k,
+               last_eval=getattr(request.app.state, "training_eval", None))
+    return out
+
+
+@router.post("/ai/training/evaluate", dependencies=[Depends(require(P.AUDIT))])
+def training_evaluate(request: Request, limit: int = Query(40, ge=1, le=200),
+                      session: Session = Depends(get_session)) -> dict[str, Any]:
+    """Leave-one-out accuracy on master decisions: offline model vs LLM without / with master examples."""
+    ai = request.app.state.ai
+    examples = training.all_examples(session)[-limit:]
+    if not examples:
+        raise HTTPException(409, "Нет решений мастера: подтвердите или исправьте несколько остановок")
+    llm = ai.llm.classify if ai.llm is not None else None
+    report = training.evaluate(examples, llm, ai.model, ai.examples_k, workers=2).to_dict()
+    request.app.state.training_eval = report
+    return report
+
+
+@router.get("/ai/training/export", dependencies=[Depends(require(P.AUDIT))])
+def training_export(session: Session = Depends(get_session)) -> PlainTextResponse:
+    """Master decisions as JSONL in the Vertex AI Gemini supervised-tuning format."""
+    body = training.export_jsonl(training.all_examples(session), SYSTEM_PROMPT)
+    return PlainTextResponse(body, media_type="application/jsonl",
+                             headers={"Content-Disposition": 'attachment; filename="kdr-oee-training.jsonl"'})

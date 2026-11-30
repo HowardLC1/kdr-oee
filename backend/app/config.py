@@ -44,10 +44,20 @@ class Settings(BaseSettings):
     llm_api_key: SecretStr | None = None
     llm_model: str = "gpt-4o-mini"
     llm_timeout_s: float = 8.0
+    # Comma-separated models tried in order when the main one is overloaded (429/5xx/timeout).
+    llm_fallback_models: str = ""
+    llm_retry_delay_s: float = Field(default=2.0, ge=0, le=30)
+    # How many master decisions are shown to the LLM as worked examples (in-context learning).
+    llm_examples: int = Field(default=6, ge=0, le=30)
 
     @property
     def llm_configured(self) -> bool:
         return self.llm_api_key is not None and bool(self.llm_api_key.get_secret_value())
+
+    @property
+    def llm_models(self) -> list[str]:
+        extra = [m.strip() for m in self.llm_fallback_models.split(",") if m.strip()]
+        return [self.llm_model] + [m for m in extra if m != self.llm_model]
 
 
 @lru_cache

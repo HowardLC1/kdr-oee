@@ -14,6 +14,9 @@ OEE и его составляющие, причина остановки по �
 - LLM: OpenAI-совместимый API, переменные `OEE_LLM_BASE_URL / OEE_LLM_API_KEY / OEE_LLM_MODEL`
   в `backend/.env` или в файле вне репо по пути `OEE_ENV_FILE`. Ключ никогда не коммитить.
   Без ключа работает rule-based провайдер.
+- Gemini: `OEE_LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai`, `OEE_LLM_FALLBACK_MODELS` при 429/503.
+  Обучение: решения мастера → `ai_training_examples` → few-shot в промпте (`ai/training.py`, `OEE_LLM_EXAMPLES`);
+  оценка leave-one-out `python -m app.ai.training eval`, API `/api/ai/training[/evaluate|/export]`.
 - Node 24: Vite слушает `localhost` (IPv6) — открывать `http://localhost:5173`.
 
 ## Архитектура (не нарушать)

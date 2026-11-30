@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.ai import training
 from app.ai.schema import AnalysisResult, StopContext
 from app.ai.service import AIService
 from app.db.models import AuditLogRow, MasterDecisionRow
@@ -144,13 +145,11 @@ class ReviewService:
         raise ReviewError(404, f"Остановка {record_id} не найдена в смене {agg.key}")
 
     def shift_review(self, session: Session, agg: ShiftAggregate) -> ShiftReview:
-        """Builds the journal. Stops without any analysis get an instant offline model proposal (cached)."""
+        """Builds the journal. Stops without an analysis are sent to the LLM in parallel (offline model if it is down)."""
         decisions = _decisions(session, agg.key)
-        reviews = []
-        for stop in match_stops(agg):
-            ctx = StopContext.from_stop(agg.shift, stop)
-            analysis = self.ai.cached(session, ctx) or self.ai.analyze(session, ctx, use_llm=False)
-            reviews.append(_review(stop, analysis, decisions.get(stop.record_id)))
+        stops = list(match_stops(agg))
+        analyses = self.ai.analyze_many(session, [StopContext.from_stop(agg.shift, stop) for stop in stops])
+        reviews = [_review(stop, analysis, decisions.get(stop.record_id)) for stop, analysis in zip(stops, analyses)]
         session.commit()
         return ShiftReview(
             key=agg.key,
@@ -175,7 +174,7 @@ class ReviewService:
         """Stage a decision and audit entry in the caller's transaction."""
         stop = self._find_stop(agg, record_id)
         ctx = StopContext.from_stop(agg.shift, stop)
-        analysis = self.ai.cached(session, ctx) or self.ai.analyze(session, ctx, use_llm=False)
+        analysis = self.ai.cached(session, ctx) or self.ai.analyze(session, ctx)
         ai_category = analysis.classification.category.value if analysis else None
 
         if req.action == "clarify":
@@ -202,6 +201,11 @@ class ReviewService:
         row.ai_input_hash = analysis.input_hash if analysis else None
         row.decided_by = req.actor
         row.decided_at = datetime.now(timezone.utc)
+        # Firm decisions teach the LLM (few-shot examples); "needs clarification" is not a label yet.
+        if status == DecisionStatus.NEEDS_CLARIFICATION:
+            training.remove_example(session, key.machine_id, key.shift_id, record_id)
+        else:
+            training.record_example(session, ctx, category, ai_category, req.comment, req.actor)
         _audit(session, req.actor, f"decision.{req.action}", key, record_id, before, _row_dict(row))
 
     def reset(self, session: Session, agg: ShiftAggregate, record_id: str, actor: str = "master") -> ShiftReview:
@@ -210,6 +214,7 @@ class ReviewService:
         if row is not None:
             _audit(session, actor, "decision.reset", agg.key, record_id, _row_dict(row), None)
             session.delete(row)
+            training.remove_example(session, agg.key.machine_id, agg.key.shift_id, record_id)
             session.commit()
         return self.shift_review(session, agg)
 

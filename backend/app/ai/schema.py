@@ -93,6 +93,19 @@ class AnalysisResult(BaseModel):
     classification: StopClassification
     guardrails: list[str] = Field(default_factory=list)
     fallback_reason: str | None = None
+    examples_used: int = 0  # master decisions shown to the LLM as worked examples
+
+
+class LabeledExample(BaseModel):
+    """A stop the master has already decided — a training example for the LLM (few-shot)."""
+
+    context: StopContext
+    category: StopCategory
+    corrected_from: str | None = None  # model's earlier proposal when the master overrode it
+    comment: str | None = None
+
+    def evidence_text(self) -> str:
+        return " | ".join([m.text for m in self.context.messages] + [n.comment for n in self.context.notes])
 
 
 def json_schema_for_llm() -> dict:

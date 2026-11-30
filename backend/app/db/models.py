@@ -152,6 +152,18 @@ class MasterDecisionRow(ShiftKeyMixin, Base):
     decided_at: Mapped[datetime] = mapped_column(TzDateTime)
 
 
+class AITrainingExampleRow(ShiftKeyMixin, Base):
+    """Master's confirmed/corrected decision plus the exact evidence the model saw — LLM training data."""
+    __tablename__ = "ai_training_examples"
+    state_record_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    context_json: Mapped[dict[str, Any]] = mapped_column(JSON)
+    category: Mapped[str] = mapped_column(String(32))
+    corrected_from: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    comment: Mapped[str | None] = mapped_column(Text, nullable=True)
+    decided_by: Mapped[str] = mapped_column(String(64), default="master")
+    updated_at: Mapped[datetime] = mapped_column(TzDateTime)
+
+
 class MaterialRequestRow(Base):
     __tablename__ = "material_requests"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)

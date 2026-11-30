@@ -85,6 +85,7 @@ export function StopCard({ machineId, shiftId, review, onClose }: {
           <span className="badge badge--ok" title={analysis.fallback_reason ?? undefined}>
             {analysis.provider === "llm" ? `LLM · ${analysis.model}` : "локальная модель"} · {analysis.latency_ms} мс
             {analysis.cached ? " · из кэша" : ""}
+            {analysis.examples_used ? ` · учтено решений мастера: ${analysis.examples_used}` : ""}
           </span>
         )}
       </h4>

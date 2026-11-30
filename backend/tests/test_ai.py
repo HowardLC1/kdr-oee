@@ -80,7 +80,7 @@ GOOD = {
 
 def _service(handler) -> AIService:
     settings = Settings(llm_api_key="test-key", llm_model="stub-model", llm_base_url="http://llm.local/v1",
-                        auto_import=False)
+                        auto_import=False, llm_retry_delay_s=0)
     return AIService(settings, transport=httpx.MockTransport(handler))
 
 

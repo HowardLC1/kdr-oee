@@ -195,6 +195,7 @@ export interface AnalysisResult {
   classification: StopClassification;
   guardrails: string[];
   fallback_reason: string | null;
+  examples_used: number;
 }
 
 export type ReviewStatus = "unreviewed" | "ai_proposal" | "needs_clarification" | "confirmed" | "corrected";

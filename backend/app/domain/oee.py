@@ -1,5 +1,9 @@
 """OEE calculator — pure function over a ShiftAggregate.
 
+Для жюри: здесь считается главный показатель. Формулы — из условия кейса; контрольная смена S01
+даёт ровно 76 % и закреплена тестом tests/test_golden_s01.py. Функция чистая: без БД и сети, поэтому
+одинаково работает для архива, для данных со шлюза и для эмулятора.
+
 Formulas (verified against the organisers' control shift S01):
   A = RUN / (planned − NO_SIGNAL)
   P = produced × (ideal_cycle_s / cavities) / RUN

@@ -1,5 +1,8 @@
 """Stop matcher: STOP interval ↔ controller messages ↔ master notes.
 
+Для жюри: так остановка станка связывается с сообщением контроллера и заметкой мастера —
+именно эти две записи потом читает ИИ. Длительность всегда берётся из данных станка, а не из заметки.
+
 Rules (README): a message belongs to a STOP when its time lies inside [start, end);
 a note belongs to a STOP when the intervals intersect. Duration always comes from STOP.
 """

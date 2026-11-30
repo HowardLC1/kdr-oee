@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     demo_mode: bool = False
     session_hours: int = Field(default=12, ge=1, le=72)
     secure_cookie: bool = False
+    # Machine gateway → POST /api/ingest with `Authorization: Bearer <token>`. Empty = only logged-in users with
+    # the import right can push data. Generate with: python -c "import secrets; print(secrets.token_urlsafe(32))"
+    ingest_token: SecretStr | None = None
 
     # LLM (OpenAI-compatible). Without a key the rule-based provider is used.
     llm_base_url: str = "https://api.openai.com/v1"

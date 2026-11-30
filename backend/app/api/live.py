@@ -23,8 +23,8 @@ HEARTBEAT_S = 15
 
 
 class CreateSession(BaseModel):
-    machine_id: str = "TPA-01"
-    shift_id: str = "S01"
+    machine_id: str = Field(min_length=1, max_length=32)
+    shift_id: str = Field(min_length=1, max_length=32)
     speed: float = Field(default=60, ge=MIN_SPEED, le=MAX_SPEED)
     autoplay: bool = False
 

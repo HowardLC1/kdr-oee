@@ -60,7 +60,7 @@ def pilot_metrics(session: Session, review: ReviewService) -> PilotMetrics:
         agg = engine.get(key)
         res = compute_oee(agg)
         minutes: dict[str, float] = defaultdict(float)
-        for r in review.shift_review(session, agg).stops:
+        for r in review.shift_review(session, agg, use_llm=False).stops:
             stops_total += 1
             if r.analysis and r.analysis.classification.needs_clarification:
                 clarify += 1

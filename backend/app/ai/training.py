@@ -1,5 +1,9 @@
 """Teaching the LLM from master decisions.
 
+Для жюри: здесь ИИ учится у мастера. Каждое подтверждение или исправление сохраняется как пример,
+в запрос к Gemini попадают самые похожие. Точность проверяется честно (каждая остановка — без своего
+ответа) и показывается в «Журнале действий» → «Обучение ИИ».
+
 Every confirmed or corrected decision is stored with the exact evidence the model saw
 (`ai_training_examples`). For a new stop the most similar decisions are put into the prompt as worked
 examples (in-context / few-shot learning), so a correction by the master changes how similar stops are

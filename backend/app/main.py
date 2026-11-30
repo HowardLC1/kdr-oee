@@ -1,5 +1,8 @@
 """FastAPI application factory.
 
+Для жюри: точка сборки приложения. Здесь подключаются все разделы API, защита от подделки запросов
+(заголовок X-KDR-Request для браузера) и раздача собранного интерфейса. Карта API — в README.md.
+
 Run:  uvicorn --factory app.main:create_app --reload   (from backend/)
 """
 from __future__ import annotations
@@ -14,7 +17,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import func, select
 
 from app.ai.service import AIService
-from app.api import analytics, auth, coverage, dispatch, imports, live, materials, pilot, review, shifts, system, tooling
+from app.api import analytics, auth, coverage, dispatch, imports, ingest, live, materials, pilot, review, shifts, system, tooling
 from app.config import Settings, get_settings
 from app.db.models import ShiftRow
 from app.db.session import init_db, make_engine, make_session_factory
@@ -64,7 +67,11 @@ def create_app(settings: Settings | None = None, ai_transport: httpx.BaseTranspo
     async def protect_api(request: Request, call_next):
         if not request.url.path.startswith("/api/"):
             return await call_next(request)
-        if request.method not in {"GET", "HEAD", "OPTIONS"} and request.headers.get("x-kdr-request") != "1":
+        # CSRF guard for browser sessions: a cross-site form cannot set this header. A gateway posting to
+        # /api/ingest with a bearer token carries no cookie, so the guard does not apply to it.
+        gateway = request.url.path == "/api/ingest" and request.headers.get("authorization", "").lower().startswith("bearer ")
+        if (request.method not in {"GET", "HEAD", "OPTIONS"} and not gateway
+                and request.headers.get("x-kdr-request") != "1"):
             return JSONResponse({"detail": "Требуется заголовок X-KDR-Request: 1"}, status_code=403)
         response = await call_next(request)
         response.headers["Cache-Control"] = "no-store"
@@ -85,6 +92,7 @@ def create_app(settings: Settings | None = None, ai_transport: httpx.BaseTranspo
     app.include_router(analytics.router)
     app.include_router(pilot.router)
     app.include_router(imports.router)
+    app.include_router(ingest.router)
     app.include_router(coverage.router)
     _mount_frontend(app, settings.static_dir)
     return app

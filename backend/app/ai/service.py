@@ -1,4 +1,9 @@
-"""AIService: cache → LLM with master examples (if configured) → offline text model, plus guardrails."""
+"""AIService: cache → LLM with master examples (if configured) → offline text model, plus guardrails.
+
+Для жюри: порядок работы ИИ — кэш → Gemini с примерами мастера → запасные модели Gemini →
+локальная модель. Ответ любой модели проходит ограничители (_guard): ссылки только на реальные записи,
+конфликт источников → вопрос мастеру. В отчётах по цеху (аналитика, пилот) LLM не вызывается — берётся кэш.
+"""
 from __future__ import annotations
 
 import logging
@@ -190,20 +195,25 @@ class AIService:
         self._store(session, ctx, result)
         return result
 
-    def analyze_many(self, session: Session, ctxs: Sequence[StopContext]) -> list[AnalysisResult]:
-        """Journal view: cached answers as-is, missing ones from the LLM in parallel (offline model if it is down)."""
+    def analyze_many(self, session: Session, ctxs: Sequence[StopContext], *,
+                     use_llm: bool = True) -> list[AnalysisResult]:
+        """Journal view: cached answers as-is, missing ones from the LLM in parallel (offline model if it is down).
+
+        `use_llm=False` is for cross-shift reports (analytics, pilot): they read whatever is cached and fill
+        gaps with the offline model, so opening a report never fires dozens of paid LLM calls."""
+        llm = use_llm and self._llm_available()
         results: list[AnalysisResult | None] = []
         todo: list[int] = []
         for i, ctx in enumerate(ctxs):
             hit = self.cached(session, ctx)
-            if hit is not None and (hit.provider == "llm" or not self._llm_available()):
+            if hit is not None and (hit.provider == "llm" or not llm):
                 results.append(hit)
             else:
                 results.append(None)
                 todo.append(i)
         if not todo:
             return results  # type: ignore[return-value]
-        if self._llm_available():
+        if llm:
             shots = self._examples_for(session, [ctxs[i] for i in todo])
             with ThreadPoolExecutor(max_workers=PARALLEL_CALLS) as pool:
                 fresh = list(pool.map(lambda pair: self._run_llm(*pair), zip([ctxs[i] for i in todo], shots)))

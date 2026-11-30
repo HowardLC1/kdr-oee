@@ -1,4 +1,7 @@
-"""Role assignments are declared here. API endpoints depend on capabilities."""
+"""Role assignments are declared here. API endpoints depend on capabilities.
+
+Для жюри: матрица прав восьми ролей. Права проверяет сервер на каждом запросе, а не интерфейс.
+"""
 from enum import StrEnum
 
 

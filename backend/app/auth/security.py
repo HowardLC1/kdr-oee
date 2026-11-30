@@ -42,8 +42,12 @@ def _derive(password: str, salt: str) -> bytes:
 
 
 def verify_password(password: str, stored: str) -> bool:
-    salt, digest = stored.split(".")
-    return hmac.compare_digest(_derive(password, salt).hex(), digest)
+    salt, sep, digest = stored.partition(".")
+    try:
+        derived = _derive(password, salt).hex()
+    except ValueError:  # damaged hash in the DB: refuse the login instead of a 500
+        return False
+    return bool(sep) and hmac.compare_digest(derived, digest)
 
 
 DUMMY_PASSWORD_HASH = hash_password(secrets.token_hex(32))

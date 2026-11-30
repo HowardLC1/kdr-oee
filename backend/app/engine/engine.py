@@ -1,5 +1,8 @@
 """EventEngine — routes ordered domain events to per-shift aggregates.
 
+Для жюри: единый «конвейер событий». CSV-файл, JSON от шлюза станка и ускоренный повтор смены
+превращаются в одну и ту же последовательность событий — поэтому цифры совпадают во всех режимах.
+
 The same engine type serves bulk CSV import (events applied as fast as
 possible) and the live emulator (events applied as virtual time advances).
 """

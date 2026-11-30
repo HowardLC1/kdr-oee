@@ -1,5 +1,8 @@
 """Stop review: AI proposal + master decision + minutes by reason.
 
+Для жюри: экран «Разбор смены». Решение мастера всегда важнее предложения ИИ, а сумма минут по
+причинам всегда равна времени остановок — категория меняет объяснение, но не OEE.
+
 Effective category of a stop = master decision if present, else the AI proposal.
 Stops still awaiting clarification are counted in a separate bucket, so the total
 always equals the STOP minutes of the shift and OEE never changes.
@@ -144,11 +147,12 @@ class ReviewService:
                 return stop
         raise ReviewError(404, f"Остановка {record_id} не найдена в смене {agg.key}")
 
-    def shift_review(self, session: Session, agg: ShiftAggregate) -> ShiftReview:
+    def shift_review(self, session: Session, agg: ShiftAggregate, *, use_llm: bool = True) -> ShiftReview:
         """Builds the journal. Stops without an analysis are sent to the LLM in parallel (offline model if it is down)."""
         decisions = _decisions(session, agg.key)
         stops = list(match_stops(agg))
-        analyses = self.ai.analyze_many(session, [StopContext.from_stop(agg.shift, stop) for stop in stops])
+        analyses = self.ai.analyze_many(session, [StopContext.from_stop(agg.shift, stop) for stop in stops],
+                                        use_llm=use_llm)
         reviews = [_review(stop, analysis, decisions.get(stop.record_id)) for stop, analysis in zip(stops, analyses)]
         session.commit()
         return ShiftReview(

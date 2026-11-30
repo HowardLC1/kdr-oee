@@ -86,12 +86,11 @@ def warmup(request: Request, session: Session = Depends(get_session)) -> WarmupR
     ai = request.app.state.ai
     engine = shift_service.load_aggregates(session)
     by_provider: dict[str, int] = {}
-    for key in engine.keys():
+    for key in engine.keys():  # one parallel batch per shift instead of one call at a time
         agg = engine.get(key)
-        for stop in match_stops(agg):
-            result = ai.analyze(session, StopContext.from_stop(agg.shift, stop))
+        for result in ai.analyze_many(session, [StopContext.from_stop(agg.shift, s) for s in match_stops(agg)]):
             by_provider[result.provider] = by_provider.get(result.provider, 0) + 1
-    session.commit()
+        session.commit()
     return WarmupResult(ai.provider, ai.model, sum(by_provider.values()), by_provider)
 
 

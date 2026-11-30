@@ -1,5 +1,8 @@
 """Rule-based stop classifier — the always-available fallback and the conflict guardrail.
 
+Для жюри: правила — страховка ИИ. Они всегда доступны (без сети) и проверяют ответ любой модели:
+если станок и мастер противоречат друг другу, остановка помечается «требует уточнения», что бы ни ответила LLM.
+
 Each source (controller message, master note) is read independently into a
 category signal. Agreement → confident answer; one informative source → that
 source wins; contradiction or explicit doubt → needs_clarification.

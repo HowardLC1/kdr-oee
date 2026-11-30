@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -77,11 +78,16 @@ async def upload(
             raise HTTPException(413, "Суммарный размер файлов больше 25 МБ")
         remaining -= len(raw)
         payload.append((f.filename or "без имени.csv", raw))
-    ds, issues = read_files(payload)
     source = "upload: " + ", ".join(name for name, _ in payload)
-    return ImportService(request.app.state.session_factory).import_dataset(
-        ds, source=source[:480], parse_issues=issues, dry_run=dry_run, actor=user.username,
-    )
+
+    def run() -> ImportReport:
+        ds, issues = read_files(payload)
+        return ImportService(request.app.state.session_factory).import_dataset(
+            ds, source=source[:480], parse_issues=issues, dry_run=dry_run, actor=user.username,
+        )
+
+    # Parsing and recomputing shifts is CPU work: keep it off the event loop so live SSE streams keep ticking.
+    return await run_in_threadpool(run)
 
 
 @router.post("/default")
@@ -91,7 +97,7 @@ def reimport_default(request: Request, user: Identity = Depends(require(P.IMPORT
 
 
 @router.get("")
-def history(limit: int = Query(20, le=200), session: Session = Depends(get_session)) -> list[ImportBatch]:
+def history(limit: int = Query(20, ge=1, le=200), session: Session = Depends(get_session)) -> list[ImportBatch]:
     rows = session.scalars(select(ImportBatchRow).order_by(ImportBatchRow.id.desc()).limit(limit))
     return [
         ImportBatch(

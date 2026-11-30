@@ -10,7 +10,9 @@ OEE и его составляющие, причина остановки по �
 - `frontend/` — React 19 + Vite + TS + TanStack Query + ECharts. Vite проксирует `/api` → :8000.
 - `run.ps1` — запуск обоих; `check.ps1` — pytest + `npm run build` + e2e (`-SkipE2E` чтобы пропустить).
 - E2E: `cd frontend && npm run e2e` — Playwright, channel chrome, сам поднимает backend :8777 (temp SQLite) и Vite :5177.
-- Тесты: `cd backend && .venv/Scripts/python -m pytest`.
+- Тесты: `cd backend && .venv/Scripts/python -m pytest` (148 тестов; новые фичи — с тестами, golden-числа не трогать).
+- Документация: `README.md` (запуск, приём данных, карта API, настройки), `README_JURY.md` (для жюри без
+  технических знаний). Меняешь эндпоинт или переменную `OEE_*` — обнови карту API / таблицу настроек в README.
 - LLM: OpenAI-совместимый API, переменные `OEE_LLM_BASE_URL / OEE_LLM_API_KEY / OEE_LLM_MODEL`
   в `backend/.env` или в файле вне репо по пути `OEE_ENV_FILE`. Ключ никогда не коммитить.
   Без ключа работает rule-based провайдер.
@@ -24,10 +26,26 @@ OEE и его составляющие, причина остановки по �
   **И CSV-импорт, и эмулятор проходят через один поток DomainEvent → EventEngine**;
   расчёты делаются только из ShiftAggregate (`compute_oee`, `match_stops`, `analyze_cycles`).
 - Порядок событий: `(ts, EventKind, seq)`; при равном ts: Cycle < StateEnded < StateStarted < Message < Note.
-- Импорт идемпотентный: raw-таблицы затронутых смен заменяются, `stops` пересчитываются,
-  `master_decisions` / `ai_analyses` не трогаются (ключ — machine_id, shift_id, state_record_id, без FK).
+- Импорт (`services/import_service.py`) — два режима, оба через одну валидацию и EventEngine:
+  `replace` (CSV): переданные таблицы затронутых смен заменяются целиком, повторный импорт идемпотентен;
+  `append` (шлюз `/api/ingest`, сводка ОТК): upsert по естественному ключу из `ingest/validate.NATURAL_KEYS`.
+  `stops` пересчитываются, `master_decisions` / `ai_analyses` / `ai_training_examples` не трогаются
+  (ключ — machine_id, shift_id, state_record_id, без FK).
+- Реальные данные: `POST /api/ingest` (JSON с колонками CSV, `ingest/json_reader.py` вызывает те же
+  `SPECS[...].build`, что и CSV). Авторизация — `Authorization: Bearer $OEE_INGEST_TOKEN` (такие запросы
+  освобождены от `X-KDR-Request` в middleware `main.py`) или сессия с правом `import`. Прогноз по реальным
+  данным без эмулятора — `GET /api/shifts/{m}/{s}/forecast?at=&restart_at=`.
+- Никаких скрытых демо-умолчаний в API: станок/смена/время всегда приходят от клиента или из данных
+  (например, `POST /api/live/sessions` требует machine_id и shift_id). Демо-данные кейса грузятся только
+  в пустую БД при `OEE_AUTO_IMPORT=true`.
 - UI берёт все числа из API, ничего не пересчитывает сам.
-- ИИ (`app/ai`): кэш `ai_analyses` (ключ sha256 контекста + model + PROMPT_VERSION) → LLM → `rules.py`.
+- ИИ (`app/ai`): кэш `ai_analyses` (ключ sha256 контекста + model + PROMPT_VERSION) → LLM (Gemini, запасные
+  модели, повтор при 429/5xx, пауза 60 с после сбоя) → локальная модель `rules.py` + `local_model.py`.
+  Журнал смены (`shift_review`) зовёт LLM параллельно для неразобранных остановок; отчёты по цеху
+  (аналитика, пилот, сравнение) вызывают `shift_review(..., use_llm=False)` — только кэш/локальная модель.
+  Обучение: решение мастера (confirm/correct) → `ai_training_examples` → k похожих примеров в промпт
+  (`ai/training.py`); clarify и сброс удаляют пример. Тесты никогда не ходят в реальную LLM
+  (`llm_api_key=None` или `httpx.MockTransport`).
   Guardrail: если правило видит конфликт сообщения и заметки, `needs_clarification` ставится при любом провайдере.
   Меняешь тексты/логику правил — подними `RULES_MODEL` в `ai/service.py`, иначе отдаётся старый кэш.
 - Минуты по причинам: решение мастера > предложение ИИ; «требует уточнения» — отдельная корзина; сумма = STOP.
@@ -44,6 +62,12 @@ OEE и его составляющие, причина остановки по �
 - Идея 10 `services/coverage_service.py`: запросы сверки в audit_log (entity=coverage_check); закрываются импортом
   подтверждённых данных; версии отчёта — из `import_batches.report.changes`.
 - Палитры графиков проверены валидатором dataviz (`frontend/src/theme.ts`); не менять цвета без перепроверки.
+
+## Соглашения по коду
+- В docstring ключевых модулей есть абзац «Для жюри:» на русском — что делает модуль и почему ему
+  можно доверять (main, domain/oee, matcher, forecast, engine, ai/*, review_service, auth/policy,
+  api/ingest, ingest/json_reader). Новый ключевой модуль — добавь такой абзац; остальное — по-английски.
+- Секреты (`OEE_LLM_API_KEY`, `OEE_INGEST_TOKEN`) только в `backend/.env` / переменных среды.
 
 ## Реальная схема данных (проверено)
 UTF-8 с BOM, запятая, время ISO-8601 с `+05:00`, интервалы `[start, end)`. Соединять по `machine_id, shift_id`.
@@ -90,4 +114,5 @@ OEE = A·P·Q. Водопад в изделиях: max = planned / (ideal/cav) �
 ## Этапы
 Ф0 каркас ✅ · Ф1 импорт/OEE ✅ · Ф2 «Разбор смены» + ИИ + решение мастера ✅ · Ф3 эмулятор + SSE + прогноз ✅ ·
 Ф4 аналитика 04/06(+07) ✅ · Ф5 пилот + тур ✅ · Ф6 загрузка CSV ✅ · Ф7 идеи 05/08/10 ✅ · Ф8 Playwright ✅.
-Не резать: Ф1, Ф2, golden-тесты, кэш и fallback ИИ.
+Ф9 Gemini + обучение на решениях мастера ✅ · Ф10 приём реальных данных `/api/ingest` + прогноз по реальным данным ✅.
+Не резать: Ф1, Ф2, golden-тесты, кэш и fallback ИИ, приём `/api/ingest`.

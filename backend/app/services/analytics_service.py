@@ -134,7 +134,7 @@ class AnalyticsService:
         for key in engine.keys():
             agg = engine.get(key)
             preliminary = compute_oee(agg).coverage.preliminary
-            for r in self.review.shift_review(session, agg).stops:
+            for r in self.review.shift_review(session, agg, use_llm=False).stops:
                 note = " ".join(n.comment for n in r.stop.notes).strip()
                 if not note:
                     continue
@@ -421,7 +421,7 @@ class ShiftComparison:
 def _side(svc: AnalyticsService, session: Session, engine: EventEngine, key: ShiftKey, res: OEEResult) -> ShiftSide:
     agg = engine.get(key)
     stats = shift_service.cycles(agg).stats
-    review = svc.review.shift_review(session, agg)
+    review = svc.review.shift_review(session, agg, use_llm=False)
     stops = tuple(
         Episode(
             machine_id=key.machine_id, shift_id=key.shift_id, stop_record_id=r.stop.record_id,

@@ -1,7 +1,11 @@
 """Import pipeline: Dataset → validation → events → EventEngine → persistence.
 
-Re-import is idempotent: raw rows of touched shifts are replaced, derived stops
-are recomputed, master decisions and AI analyses are left untouched.
+Two modes:
+- `replace` (CSV files, «Загрузка данных»): every table supplied replaces that table for the touched shifts.
+  Re-import is idempotent: stale rows disappear, derived stops are recomputed.
+- `append` (machine gateway, OTK form): rows are upserted by their natural key (machine, shift, record_id /
+  cycle_no / scope …); rows not mentioned stay. This is how live telemetry arrives a few records at a time.
+Either way master decisions and AI analyses are left untouched.
 `dry_run=True` runs the exact same pipeline inside a transaction and rolls it back,
 so the master can preview what an upload would change.
 """
@@ -24,7 +28,7 @@ from app.domain.records import Dataset, ShiftKey
 from app.engine.engine import EventEngine
 from app.engine.ordering import dataset_to_events
 from app.ingest.csv_reader import ParseIssue, read_folder
-from app.ingest.validate import check_consistency, check_duplicates
+from app.ingest.validate import NATURAL_KEYS, check_consistency, check_duplicates
 from app.services import dataset_repo
 
 from app.services.workflow import audit
@@ -69,6 +73,22 @@ class ImportReport:
         return [i for i in self.issues if i.level == "error"]
 
 
+ImportMode = Literal["replace", "append"]
+
+
+def upsert(existing: Dataset, incoming: Dataset) -> Dataset:
+    """`existing` with every row of `incoming` added, a row with the same natural key replaced."""
+    tables = {}
+    for name, key_fn in NATURAL_KEYS.items():
+        new = incoming.table(name)
+        if name in incoming.present and new:
+            fresh = {key_fn(r) for r in new}
+            tables[name] = [r for r in existing.table(name) if key_fn(r) not in fresh] + list(new)
+        else:
+            tables[name] = list(existing.table(name))
+    return Dataset(**tables, present=existing.present | incoming.present)
+
+
 def _figures(engine: EventEngine, key: ShiftKey) -> ShiftFigures | None:
     agg = engine.get(key)
     if agg is None:
@@ -84,7 +104,7 @@ class ImportService:
 
     def import_dataset(
         self, ds: Dataset, source: str, parse_issues: list[ParseIssue] | None = None, dry_run: bool = False,
-        actor: str | None = None,
+        actor: str | None = None, mode: ImportMode = "replace",
     ) -> ImportReport:
         issues = list(parse_issues or []) + check_duplicates(ds)
         keys = ds.keys()
@@ -105,7 +125,7 @@ class ImportService:
             before = EventEngine()
             before.apply_all(dataset_to_events(existing))
 
-            merged = existing.override(ds)
+            merged = upsert(existing, ds) if mode == "append" else existing.override(ds)
             issues += check_consistency(merged)
             if report.errors:
                 report.status = "rejected"
@@ -153,6 +173,7 @@ class ImportService:
                 status=report.status,
                 report={
                     "shifts": report.shifts,
+                    "mode": mode,
                     "rows": report.rows,
                     "tables": report.tables,
                     "issues": [asdict(i) for i in issues],
@@ -164,7 +185,8 @@ class ImportService:
             session.add(batch)
             session.flush()
             if actor:
-                audit(session, actor, "import.commit", str(batch.id), {"source": source, "shifts": report.shifts})
+                audit(session, actor, "import.commit", str(batch.id),
+                      {"source": source, "mode": mode, "shifts": report.shifts})
             session.commit()
             report.batch_id = batch.id
         except Exception:

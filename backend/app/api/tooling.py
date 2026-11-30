@@ -57,7 +57,7 @@ def save_quality_summary(machine: str, shift: str, body: svc.QualitySummaryIn, r
     key = ShiftKey(machine, shift)
     result = ImportService(request.app.state.session_factory).import_dataset(
         Dataset(quality=[QualityRec(key, body.scope, body.produced, body.rejected)], present={"quality"}),
-        source=f"ОТК · {user.username} · {body.source}", actor=user.username,
+        source=f"ОТК · {user.username} · {body.source}", actor=user.username, mode="append",
     )
     if result.status != "ok":
         raise WorkflowError(422, "Сводка ОТК отклонена. Проверьте данные смены и объём выпуска")

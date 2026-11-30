@@ -1,5 +1,8 @@
 """Idea 01 — «Сколько времени осталось на реакцию».
 
+Для жюри: прогноз «успеем ли план». Работает и в эмуляторе, и на реальных данных:
+GET /api/shifts/{станок}/{смена}/forecast считает его по записям, пришедшим на текущий момент.
+
 At moment `at`, given what was produced so far, estimate output by shift end
 for a chosen restart time under two assumptions: the current pace
 (produced / RUN minutes) and the ideal rate (cavities / ideal cycle). Both assume

@@ -13,6 +13,7 @@ from app.services import dataset_repo
 from app.services.tooling_service import confirmed_cavities
 
 MAX_SESSIONS = 16
+MAX_PER_OWNER = 3  # one user opening tabs evicts only their own oldest sessions, never someone else's
 
 
 class LiveManager:
@@ -27,6 +28,9 @@ class LiveManager:
         if not ds.shifts:
             return None
         session = EmulatorSession(uuid.uuid4().hex[:12], ds.shifts[0], dataset_to_events(ds), speed, schedule)
+        own = [sid for sid, (who, _) in self._sessions.items() if who == owner]
+        for sid in own[: max(0, len(own) - MAX_PER_OWNER + 1)]:
+            await self.delete(sid)
         while len(self._sessions) >= MAX_SESSIONS:
             _, (_, oldest) = self._sessions.popitem(last=False)
             await oldest.stop()

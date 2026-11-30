@@ -1,6 +1,6 @@
 """Idea 10 — a shift with lost telemetry: request a reconciliation, close it with confirmed data, keep versions.
 
-The confirmed data itself arrives through the normal CSV import (states without NO_SIGNAL,
+The confirmed data itself arrives through the normal import — CSV or POST /api/ingest (states without NO_SIGNAL,
 cycles of the gap, OTK result for the whole shift); every import batch stores the shift's
 figures, so the report history shows «Предварительно 2 757 → сверено N» with its source.
 """

@@ -63,7 +63,8 @@ def test_staff_access_and_audit_uses_authenticated_account(client):
 def test_emulator_session_is_private_to_login(client):
     with TestClient(client.app, headers={"X-KDR-Request": "1"}) as other:
         switch(other, "operator")
-        created = other.post("/api/live/sessions", json={})
+        assert other.post("/api/live/sessions", json={}).status_code == 422  # no hidden default shift
+        created = other.post("/api/live/sessions", json={"machine_id": "TPA-01", "shift_id": "S01"})
         path = "/api/live/sessions/" + created.json()["session_id"]
         assert client.get(path).status_code == 404
         assert other.get(path).status_code == 200
